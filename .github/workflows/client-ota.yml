@@ -44,14 +44,15 @@ jobs:
       - name: Build Web Client Bundle
         run: npm --workspace=@superai-rakkyxd/client run build
 
+      # Not superai-client-dist.zip: apps up to 1.3.4 download that name again on every check and never install it.
       - name: Create Client Bundle ZIP & Checksum
         run: |
           cd packages/studio/client/dist
-          zip -r ../../../../superai-client-dist.zip .
+          zip -r ../../../../superai-ui.zip .
           cd ../../../..
-          sha256sum superai-client-dist.zip > superai-client-dist.zip.sha256
+          sha256sum superai-ui.zip > superai-ui.zip.sha256
           echo "SHA-256 Checksum:"
-          cat superai-client-dist.zip.sha256
+          cat superai-ui.zip.sha256
 
       - name: Publish to Public Releases Repository
         env:
@@ -73,5 +74,5 @@ jobs:
             fi
           fi
           echo "Uploading dynamic client assets to $PUBLIC_REPO at tag $TARGET_TAG..."
-          gh release upload "$TARGET_TAG" superai-client-dist.zip superai-client-dist.zip.sha256 --repo "$PUBLIC_REPO" --clobber
+          gh release upload "$TARGET_TAG" superai-ui.zip superai-ui.zip.sha256 --repo "$PUBLIC_REPO" --clobber
           echo "Successfully published dynamic client assets."

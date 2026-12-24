@@ -7,9 +7,12 @@ import os from "node:os";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { RELEASES_REPO, windowsTar, parseChecksum } from "./updater.mjs";
+import { RELEASES_REPO, windowsTar, parseChecksum, compareVersions } from "./updater.mjs";
 import { tr } from "./i18n.mjs";
 
+// Apps up to 1.3.4 look for superai-client-dist*.zip, cannot finish installing it, and download it again on
+// every check. The UI bundle has another name since, so a new one is never offered to them.
+const BUNDLE_NAME = "superai-ui.zip";
 const DOWNLOAD_HOSTS = /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com|[\w-]+\.githubusercontent\.com)$/;
 
 function checkUrl(url) {
@@ -19,7 +22,9 @@ function checkUrl(url) {
 }
 
 export class ClientBundleUpdater {
+  /** appVersion: the desktop app's own version. A UI is built against one version's server, so only its own is used. */
   constructor({
+    appVersion,
     userDataDir,
     builtInDist = "",
     preferBuiltIn = false,
@@ -28,6 +33,7 @@ export class ClientBundleUpdater {
     http = (...a) => fetch(...a),
     tempDir = os.tmpdir(),
   }) {
+    this.appVersion = String(appVersion || "");
     this.userDataDir = userDataDir;
     this.bundleDir = path.join(userDataDir, "client-bundle");
     this.builtInDist = builtInDist;
@@ -48,7 +54,9 @@ export class ClientBundleUpdater {
     if (this.preferBuiltIn) return "builtin";
     try {
       const dynamicIndex = path.join(this.bundleDir, "index.html");
-      if (fs.existsSync(dynamicIndex)) {
+      // The info file is written last: without it the install did not finish. With another version in it, the
+      // app was updated since and its built-in UI is the right one.
+      if (fs.existsSync(dynamicIndex) && JSON.parse(fs.readFileSync(this.infoFile, "utf8")).appVersion === this.appVersion) {
         const builtInIndex = this.builtInDist ? path.join(this.builtInDist, "index.html") : "";
         if (builtInIndex && fs.existsSync(builtInIndex) && fs.statSync(builtInIndex).mtimeMs > fs.statSync(dynamicIndex).mtimeMs) {
           return "builtin";
@@ -99,12 +107,12 @@ export class ClientBundleUpdater {
     throw new Error(tr("ไม่พบ index.html ในแพ็กเกจ UI"));
   }
 
-  /** Checks for superai-client-dist.zip in GitHub releases */
+  /** Checks this app version's own GitHub release for a UI bundle. */
   async check() {
     if (["downloading", "extracting"].includes(this.state.status)) return this.state;
     this.set({ status: "checking", error: "" });
     try {
-      const res = await this.http(`https://api.github.com/repos/${this.repo}/releases?per_page=10`, {
+      const res = await this.http(`https://api.github.com/repos/${this.repo}/releases/tags/v${this.appVersion}`, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "SuperAi-RAKKYXD-client-updater" },
         signal: AbortSignal.timeout(15000),
       });
@@ -117,10 +125,8 @@ export class ClientBundleUpdater {
 
       let candidate = null;
       for (const r of list) {
-        if (!r || !r.assets) continue;
-        const zip = r.assets.find(
-          (a) => typeof a?.name === "string" && (/^superai-client-dist.*\.zip$/i.test(a.name) || /^client-bundle.*\.zip$/i.test(a.name))
-        );
+        if (!r?.assets || !this.appVersion || compareVersions(r.tag_name, this.appVersion) !== 0) continue;
+        const zip = r.assets.find((a) => a?.name === BUNDLE_NAME);
         if (zip) {
           const sha = r.assets.find((a) => typeof a?.name === "string" && a.name === `${zip.name}.sha256`);
           candidate = {
@@ -185,7 +191,9 @@ export class ClientBundleUpdater {
       }
       await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
 
-      if (expectedSha && hash.digest("hex").toLowerCase() !== expectedSha.toLowerCase()) {
+      // A hash can be read only once.
+      const sha256 = hash.digest("hex");
+      if (expectedSha && sha256.toLowerCase() !== expectedSha.toLowerCase()) {
         throw new Error(tr("ไฟล์ UI ที่ดาวน์โหลดไม่ตรงกับ SHA-256 จึงยกเลิกการติดตั้ง"));
       }
 
@@ -201,16 +209,20 @@ export class ClientBundleUpdater {
 
       const distRoot = await this.findDistRoot(extracted);
 
-      // 4. Install into bundleDir
+      // 4. Install into bundleDir. A bundle in use keeps its files, as the open page may still load them;
+      // anything else there is a leftover. The info file goes first and comes back last.
+      if (this.state.activeSource === "dynamic") await fsp.rm(this.infoFile, { force: true });
+      else await fsp.rm(this.bundleDir, { recursive: true, force: true });
       await fsp.mkdir(this.bundleDir, { recursive: true });
       await fsp.cp(distRoot, this.bundleDir, { recursive: true, force: true });
 
       const info = {
+        appVersion: this.appVersion,
         releaseTag: candidate.releaseTag,
         assetId: candidate.zip.id,
         assetUpdatedAt: candidate.zip.updated_at,
         installedAt: Date.now(),
-        sha256: hash.digest("hex"),
+        sha256,
       };
       await fsp.writeFile(this.infoFile, JSON.stringify(info, null, 2), "utf8");
 
@@ -248,6 +260,7 @@ export class ClientBundleUpdater {
       await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
     }
     const info = {
+      appVersion: this.appVersion,
       releaseTag: "local",
       installedAt: Date.now(),
     };

@@ -57,6 +57,7 @@ const updater = new Updater({
   onState: (state) => window?.webContents.send("update:state", state),
 });
 const clientUpdater = new ClientBundleUpdater({
+  appVersion: app.getVersion(),
   userDataDir: app.getPath("userData"),
   builtInDist: path.resolve(directory, "../studio/client/dist"),
   preferBuiltIn: !updater.packaged,
