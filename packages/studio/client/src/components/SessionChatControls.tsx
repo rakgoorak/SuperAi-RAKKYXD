@@ -107,7 +107,7 @@ export function SessionChatControls({ sessionId, name, disabled }: { sessionId: 
       <ComposerOptions label={tr("ตัวเลือก AI")} attention={!!authError || auth?.status === 'login-required' || auth?.status === 'not-installed'}>
         <ResponseStyleSelect value={style} disabled={disabled || !ready} onChange={value => { setStyle(value); setChatPrefs(sessionId, { responseStyle: value }); }} />
         <label title={tr("ปิดเพื่อลดข้อความที่ SuperAi แนบไปกับข้อความถัดไป")}><input type="checkbox" checked={includeProjectContext} disabled={disabled} onChange={e => { setIncludeProjectContext(e.target.checked); setChatPrefs(sessionId, { includeProjectContext: e.target.checked }); }} /> {tr("แนบบริบทโปรเจกต์")}{rules?.files?.length ? tr` และกฎ (${rules.files.join(', ')})` : ''}</label>
-        <section className={`composer-option-account ${auth?.status || ''}`} aria-label={tr("บัญชีของ session")}>
+        <section className={`composer-option-account ${auth?.status || ''}`} aria-label={tr("บัญชีของห้อง")}>
           <strong>{isCloud(agent) ? 'API Key' : profileName || tr("บัญชี AI")}</strong>
           <p>{authError || auth?.note || (agent ? tr("กำลังตรวจบัญชี…") : tr("กำลังโหลดการตั้งค่า…"))}</p>
           <button type="button" className="text-button" disabled={checking || busy || !agent} onClick={() => void check(true)}>{tr("ตรวจบัญชีอีกครั้ง")}</button>

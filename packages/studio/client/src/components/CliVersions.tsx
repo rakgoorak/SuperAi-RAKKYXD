@@ -118,7 +118,7 @@ export function OutdatedNotice({ cliId, onError }: { cliId: string; onError: (m:
       <ArrowUpCircle size={16} />
       <span>
         {job?.status === "running" ? tr`กำลังอัปเดต ${v.name}…`
-          : job?.status === "completed" ? tr`อัปเดต ${v.name} แล้ว${job.after ? ` (v${job.after})` : ""} เปิด session ได้เลย`
+          : job?.status === "completed" ? tr`อัปเดต ${v.name} แล้ว${job.after ? ` (v${job.after})` : ""} เปิดห้องได้เลย`
           : job?.status === "failed" ? <>{job.error}{lastLogLine ? <small className="block muted">{lastLogLine}</small> : null}</>
           : <>{v.name} {tr("มีเวอร์ชันใหม่")} <b>v{v.latest}</b> {tr("(ติดตั้งอยู่ v")}{v.installed}{tr(") ถ้าไม่อัปเดตก่อน CLI อาจอัปเดตตัวเองตอนเปิดแท็บแล้วปิดไป")}</>}
       </span>

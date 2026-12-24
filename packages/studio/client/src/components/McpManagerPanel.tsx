@@ -320,7 +320,7 @@ export function McpManagerPanel({ cwd, onError, onNotice }: Props) {
           <button className="text-button" disabled={loading} onClick={load} title={tr("รีเฟรช")}>
             <RefreshCw className={loading ? "spin" : ""} size={13} /> {tr("รีเฟรช")}
           </button>
-          <button className="text-button primary" onClick={() => setAdding(true)}>
+          <button className="primary compact" onClick={() => setAdding(true)}>
             <Plus size={13} /> {tr("เพิ่ม Server")}
           </button>
         </div>
@@ -601,7 +601,7 @@ export function McpManagerPanel({ cwd, onError, onNotice }: Props) {
             </div>
           ) : (
             <div>
-              <Server size={32} style={{ opacity: 0.4, marginBottom: "8px" }} />
+              <Server size={32} style={{ opacity: 0.4, display: "block", margin: "0 auto 8px" }} />
               <div>{tr("ยังไม่มี MCP Server")} {filter !== "all" ? tr`สำหรับ ${filter === "claude" ? "Claude Code" : filter === "codex" ? "Codex" : "OpenCode"}` : ""}</div>
               <p style={{ fontSize: "12px", marginTop: "4px" }}>
                 {tr("กดปุ่ม \"เพิ่ม Server\" ด้านบน เพื่อเชื่อมต่อเครื่องมือภายนอกเข้าสู่ระบบ AI")}

@@ -1,0 +1,140 @@
+/* Rooms: the side bar rows, the bar above the chats, tabs, panes side by side, and the room menu.
+
+   One rule everywhere: X takes a room off the screen, "…" holds the rest, deleting is only in "…". */
+
+/* What a room is doing. A quiet room shows nothing, so a mark always means something. */
+.room-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; }
+.room-dot.working { border: 2px solid var(--selected); border-top-color: var(--accent); background: none; flex-basis: 11px; width: 11px; height: 11px; animation: room-working .9s linear infinite; }
+.room-dot.waiting { background: #f0b45c; box-shadow: 0 0 0 3px #f0b45c33; }
+.room-dot.done { background: var(--focus); }
+.room-dot.error { background: var(--error); }
+.room-dot.off { border: 1.5px solid #64778f; }
+@keyframes room-working { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .room-dot.working { animation: none; border-color: var(--accent); } }
+
+/* Side bar: the name gets the whole row; "…" appears over its end. */
+#root .sidebar-session-row { position: relative; }
+#root .sidebar-session-row .sidebar-session { width: 100%; }
+#root .sidebar-session-row.on-screen .sidebar-session:not(.active) { background: #222a34; color: var(--text); }
+#root .sidebar-session-more { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--text-secondary); background: var(--selected); opacity: 0; pointer-events: none; }
+#root .sidebar-session-row:hover .sidebar-session-more, #root .sidebar-session-row.menu-open .sidebar-session-more, #root .sidebar-session-more:focus-visible { opacity: 1; pointer-events: auto; }
+#root .sidebar-session-row:hover .sidebar-session { padding-right: 36px; }
+#root .sidebar-session-more:hover { color: var(--text); background: #46566b; }
+#root .sidebar-session-rename { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px; }
+#root .sidebar-session-rename input { flex: 1; min-width: 0; height: 32px; padding: 4px 9px; border: 1px solid var(--focus); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 13px; }
+
+/* The bar above the chats: rooms on the left, how to look at them on the right. */
+#root .room-bar { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 12px; background: var(--base); border-bottom: 1px solid var(--border); }
+#root .room-bar-title { padding: 0 6px; font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+#root .room-bar .session-tabs { flex: 0 1 auto; min-width: 0; height: auto; min-height: 0; gap: 4px; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none; }
+#root .session-tab { height: 34px; min-width: 96px; max-width: 230px; flex: 0 1 auto; padding-right: 3px; border-radius: 8px; }
+#root .session-tab:not(.active):hover { background: #222a34; color: var(--text); }
+#root .session-tab > button { padding: 0; margin: 0; }
+#root .session-tab > .tab-name { flex: 1; min-width: 0; height: 100%; justify-content: flex-start; gap: 8px; padding: 0 6px 0 10px; font-size: 13px; color: inherit; }
+#root .tab-name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .session-tab > :is(.tab-more, .tab-close) { display: none; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 6px; color: var(--dim); }
+#root .session-tab:is(.active, :hover, :focus-within) > :is(.tab-more, .tab-close) { display: grid; }
+#root .session-tab > :is(.tab-more, .tab-close):hover { background: var(--selected); color: var(--text); }
+#root .session-tab .session-rename-inline { display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+#root .session-tab:has(.session-rename-inline) { max-width: none; flex-shrink: 0; }
+#root .session-tab:has(.session-rename-inline) > :is(.tab-more, .tab-close) { display: none; }
+#root .session-rename-inline input { width: 190px; height: 28px; padding: 2px 8px; border: 1px solid var(--focus); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+#root .session-rename-inline button { height: 28px; padding: 2px 9px; border-radius: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+#root .session-rename-inline button[type=submit] { background: var(--selected); color: var(--text); }
+#root .room-new { flex: 0 0 auto; color: var(--text-secondary); }
+#root .room-bar-side { display: flex; align-items: center; gap: 12px; margin-left: auto; flex: 0 0 auto; }
+#root .room-bar-state { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+#root .room-bar-state > span:nth-child(2) { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+#root button.room-bar-state { height: 30px; padding: 0 11px; border-radius: 8px; background: #f0b45c1f; color: #f6cf94; }
+#root button.room-bar-state:hover { background: #f0b45c33; }
+#root .room-arrange { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); }
+#root .room-arrange select { height: 30px; padding: 0 8px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; }
+#root .room-view-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+#root .room-view-switch button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+#root .room-view-switch button:hover { color: var(--text); }
+#root .room-view-switch button[aria-pressed="true"] { background: var(--selected); color: var(--text); }
+
+/* Several rooms at once: the one you are writing to has the green frame and a lit heading. */
+#root .terminal-layout.grid { grid-auto-rows: minmax(300px, 1fr); }
+#root .terminal-layout.fitted-grid { grid-auto-rows: unset; }
+#root .grid .terminal-cell { border: 1px solid var(--border) !important; border-radius: 10px; background: var(--base); }
+#root .grid .terminal-cell.focused { border-color: var(--accent) !important; }
+#root .grid .terminal-cell:only-child { border: 0 !important; border-radius: 0; }
+#root .grid .terminal-cell .terminal-cell-heading { height: 38px; min-height: 38px; padding: 0 5px 0 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+#root .grid .terminal-cell.focused .terminal-cell-heading { background: var(--raised); }
+#root .terminal-cell-heading .pane-title { gap: 8px; height: 100%; padding: 0; font-size: 13px; color: var(--dim); }
+#root .focused > .terminal-cell-heading .pane-title { color: var(--text); }
+#root .pane-actions { gap: 1px; }
+#root .pane-actions .icon-button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 6px; color: var(--dim); }
+#root .pane-actions .icon-button:hover { background: var(--selected); color: var(--text); }
+/* A pane has one row of buttons: these live in its "…" menu. */
+#root .grid :is(.pane-view-switch, .conversation-find-trigger) { display: none; }
+#root .grid .chat-column { padding: 18px 18px 26px; }
+#root .chat-empty { gap: 6px; }
+#root .chat-empty strong { font-size: 16px; font-weight: 500; }
+#root .grid .chat-empty { padding: 20px 14px; }
+#root .grid .chat-empty strong { font-size: 14px; }
+/* The export panel is opened from the menu, so its own button stays out of sight. */
+#root .conversation-export-position { left: auto; right: 10px; }
+#root .conversation-export-position .conversation-export > summary { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+#root .conversation-export-position .conversation-export-menu { left: auto; right: 0; top: 0; }
+
+/* Dropping a room onto the chats. */
+#root .room-drop { position: absolute; inset: 0; z-index: 40; display: flex; gap: 6px; padding: 6px; background: var(--base); }
+#root .room-drop-zone { flex: 1; display: grid; place-items: center; border: 2px dashed #64778f; border-radius: 12px; background: var(--surface); color: var(--text-secondary); font-size: 14px; text-align: center; padding: 16px; }
+#root .room-drop-zone.over { border-color: var(--accent); background: #223a2e; color: var(--text); }
+#root .room-drop-zone > span { pointer-events: none; }
+
+/* The room menu is drawn on the page body, over everything. */
+.room-menu { position: fixed; z-index: 400; min-width: 228px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--control-border); border-radius: 11px; background: var(--raised); box-shadow: 0 14px 38px #0009; font-family: inherit; }
+.room-menu button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 13px; line-height: 1.5; text-align: left; justify-content: flex-start; }
+.room-menu button > svg { flex: 0 0 15px; color: var(--dim); }
+.room-menu button > span { flex: 1; min-width: 0; }
+.room-menu button small { display: block; font-size: 11.5px; color: var(--dim); line-height: 1.45; }
+.room-menu button kbd { font: inherit; font-size: 11.5px; color: var(--dim); }
+.room-menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--selected); outline: none; }
+.room-menu button:disabled { color: #7d8b9d; }
+.room-menu button.line { margin-top: 13px; }
+.room-menu button.line::before { content: ""; position: absolute; left: 12px; right: 12px; height: 1px; margin-top: -40px; background: var(--border); }
+.room-menu button.danger, .room-menu button.danger > svg { color: #ffaaa3; }
+.room-menu button.danger:is(:hover, :focus-visible) { background: #7c303866; }
+
+/* Under the message box: every choice shows its whole name. */
+#root .work-canvas .composer-area.composer-balanced .composer-target { max-width: 150px; text-overflow: ellipsis; }
+#root .work-canvas .composer-area.composer-balanced .chat-effort-select { max-width: 122px; }
+#root .breadcrumb-offline { margin-left: 8px; font-size: 12px; color: #f6cf94; white-space: nowrap; }
+
+@media (max-width: 1150px) { #root .room-arrange > span { display: none; } #root .room-bar-side { gap: 8px; } }
+@media (max-width: 960px) { #root .room-view-switch button span { display: none; } #root .room-bar-state > span:nth-child(2) { max-width: 70px; } }
+
+/* Open several rooms: a number next to each AI. */
+#root .open-rooms { display: grid; gap: 6px; padding: 4px 0 12px; }
+#root .open-rooms .cli-option { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+#root .open-rooms .cli-option.selected { border-color: var(--accent); background: var(--raised); }
+#root .cli-option-name { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 8px; border-radius: 7px; text-align: left; }
+#root .cli-option-name .provider-badge svg { width: 18px; height: 18px; }
+#root .cli-option-name strong { display: inline; font-size: 14px; font-weight: 500; }
+#root .cli-option-name small { display: inline; margin: 0 0 0 10px; font-size: 12px; color: var(--dim); }
+#root .cli-option-name:disabled { color: #7d8b9d; }
+#root .count-stepper { display: inline-flex; align-items: center; gap: 2px; }
+#root .count-stepper button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--control-border); background: var(--raised); color: var(--text); }
+#root .count-stepper button:hover:not(:disabled) { background: var(--selected); }
+#root .count-stepper button:disabled { border-color: var(--border); background: transparent; color: #566375; }
+#root .count-stepper output { min-width: 34px; text-align: center; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+#root .launch-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 0; border: 0; font-size: 13px; color: var(--dim); }
+#root .launch-presets .preset-card { display: inline-flex; align-items: center; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); }
+#root .launch-presets .preset-card > button { min-height: 30px; padding: 3px 4px 3px 11px; font-size: 13px; color: var(--text); }
+#root .launch-presets .preset-card > .preset-remove { padding: 3px 9px 3px 5px; color: var(--dim); }
+#root .launch-presets .preset-card > button:hover:not(:disabled) { color: var(--accent); }
+#root .preset-save { display: flex; gap: 6px; }
+#root .preset-save input { width: 210px; height: 32px; padding: 3px 10px; border: 1px solid var(--focus); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
+#root .dialog .session-model { margin: 0 0 8px; }
+#root .dialog .dialog-field-row { padding: 8px 0 14px; }
+#root .session-folder-field > span { font-size: 13px; }
+
+/* Side panel: the open tab says its name, the others say it on hover. */
+#root .dock-tabs button[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 7px; width: auto; padding: 0 11px; font-size: 12px; }
+
+/* Options that are switched on or off line up with their words. */
+#root .composer-options-popover label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 9px; }
+#root .composer-options-popover label > input[type="checkbox"] { flex: 0 0 auto; margin: 0; }

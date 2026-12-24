@@ -159,7 +159,7 @@ try {
   await composer.fill('คำถามรอบสองในห้องเดิม'); await send.click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="คำสั่ง"]')?.value === '');
   check(sends.at(-1).effort === 'low', 'effort changed inside the compact options menu reaches the next message');
-  await page.locator('.sidebar-session-row').filter({ has: page.locator('.provider-codex') }).getByRole('button', { name: /^ซ่อน / }).click();
+  await page.locator('.session-tab').filter({ has: page.locator('.provider-codex') }).getByRole('button', { name: /จากหน้าจอ$/ }).click();
   await page.getByRole('button', { name: 'ค้นหาประวัติ', exact: true }).click();
   const history = page.locator('.history-panel');
   await history.getByText('บทสนทนาล่าสุด · 2 ห้อง', { exact: true }).waitFor();
@@ -215,14 +215,15 @@ try {
   await composer.fill('ลองใหม่หลังลบห้องที่ส่งไม่สำเร็จ');
   await send.click(); await page.locator('.message-banner.error').waitFor();
   const countBeforeDelete = spawns.length;
-  await page.locator('.sidebar-session-row').filter({ has: page.locator('.provider-opencode') }).getByRole('button', { name: /^ลบ / }).click();
-  await page.getByRole('button', { name: 'ลบ session', exact: true }).click();
+  await page.locator('.sidebar-session-row').filter({ has: page.locator('.provider-opencode') }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'ลบห้องนี้…', exact: true }).click();
+  await page.getByRole('button', { name: 'ลบห้องนี้', exact: true }).click();
   await page.waitForFunction(() => localStorage.getItem('superai-pending-conversation-v1') === null);
   check(await composer.inputValue() === 'ลองใหม่หลังลบห้องที่ส่งไม่สำเร็จ', 'deleting a pending room preserves its unsent draft and clears stale recovery metadata');
   await send.click();
   await page.locator('.session-chat-controls .provider-badge[aria-label="OpenCode"]').waitFor();
   check(spawns.length === countBeforeDelete + 1, 'retry after explicitly deleting the pending room creates a fresh usable room');
-  await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByRole('button', { name: 'โควตา', exact: true }).click();
   await page.getByRole('dialog', { name: 'โควตาการใช้งาน', exact: true }).waitFor();
   await page.locator('.usage-bar > span.good').first().waitFor();
   check(await page.locator('.usage-bar > span.good').first().evaluate(element => getComputedStyle(element).backgroundImage === 'none'), 'usage indicators use restrained solid colors instead of neon gradients');

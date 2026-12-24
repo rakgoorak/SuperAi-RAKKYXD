@@ -44,6 +44,17 @@ export function ConversationExport({
     };
   }, []);
 
+  useEffect(() => {
+    const open = (event: Event) => {
+      const { id, tool } = (event as CustomEvent<{ id: string; tool: string }>).detail;
+      if (id !== sessionId || tool !== 'export' || !root.current) return;
+      root.current.open = true;
+      root.current.querySelector<HTMLButtonElement>('.conversation-export-menu button')?.focus();
+    };
+    window.addEventListener('superai:room-tool', open);
+    return () => window.removeEventListener('superai:room-tool', open);
+  }, [sessionId]);
+
   const fetchData = async () => {
     return sessionId
       ? await api<{ items: Parameters<typeof conversationMarkdown>[1] }>(`/api/terminals/${sessionId}/chat`)

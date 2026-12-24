@@ -188,17 +188,17 @@ export function RightDock({
         sessions.find(s => s.id === recipient && (!workspace || s.wsId === workspace.id) && isSessionActive(s)) ||
         sessions.find(s => (!workspace || s.wsId === workspace.id) && isSessionActive(s)) ||
         sessions.find(s => isSessionActive(s));
-      if (!target) throw new Error(tr("ไม่พบ session ที่พร้อมใช้งานในขณะนี้ กรุณาเปิด session ก่อน"));
+      if (!target) throw new Error(tr("ไม่พบห้องที่พร้อมใช้งานในขณะนี้ กรุณาเปิดห้องก่อน"));
       const summary = (view === 'tasks' && attachLatestSummary) ? getLatestSummary() : null;
       const deliverText = summary
         ? formatHandoffPrompt({ agentName: summary.agentName, text: summary.text, nextInstruction: item.text })
         : item.text;
       if (paneView(target) === 'chat') {
         const result = await post<{ queued?: boolean }>(`/api/terminals/${target.id}/chat`, { text: deliverText });
-        if (!result) throw new Error(tr("ส่งงานเข้าแชตไม่สำเร็จ กรุณาตรวจ session"));
+        if (!result) throw new Error(tr("ส่งงานเข้าแชตไม่สำเร็จ กรุณาตรวจห้อง"));
       } else {
         const result = await post(`/api/terminals/${target.id}/input`, { input: deliverText + '\r' });
-        if (!result.success) throw new Error(tr("ส่งงานเข้า Terminal ไม่สำเร็จ กรุณาตรวจ session"));
+        if (!result.success) throw new Error(tr("ส่งงานเข้า Terminal ไม่สำเร็จ กรุณาตรวจห้อง"));
       }
       persist(kind, currentList.map(x => (x.id === item.id ? { ...x, state: 'sent', sessionId: target.id } : x)));
     } catch (e) {
@@ -250,7 +250,7 @@ export function RightDock({
           ] as const
         ).map(([value, label, Icon]) => (
           <button key={value} aria-label={label} title={label} aria-pressed={view === value} onClick={() => setView(value)}>
-            <Icon size={16} />
+            <Icon size={16} />{view === value && <span>{label}</span>}
           </button>
         ))}
         <button className="icon-button" title={tr("ปิดแผงด้านขวา")} onClick={close}>
@@ -281,13 +281,13 @@ export function RightDock({
               <div className="dock-summary">
                 <strong>{sessions.length}</strong>
                 <div>
-                  <h2>{tr("session ทั้งหมด")}</h2>
+                  <h2>{tr("ห้องทั้งหมด")}</h2>
                   <p>
-                    {activeCount} {tr("session พร้อมใช้งาน ·")} {stoppedCount} {tr("หยุด / ปิดแล้ว")}
+                    {activeCount} {tr("ห้องพร้อมใช้งาน ·")} {stoppedCount} {tr("หยุด / ปิดแล้ว")}
                   </p>
                 </div>
               </div>
-              <p className="dock-note">{tr("สถานะ session ในโปรเจกต์ · แชตและ Terminal พร้อมรับคำสั่ง")}</p>
+              <p className="dock-note">{tr("สถานะห้องในโปรเจกต์ · แชตและ Terminal พร้อมรับคำสั่ง")}</p>
               <div className="dock-filters">
                 {[
                   ['all', tr("ทั้งหมด")],
@@ -361,7 +361,7 @@ export function RightDock({
                     </button>
                   );
                 })}
-                {!matching.length && <p className="dock-empty">{tr("ยังไม่มี session ที่ตรงกับตัวกรอง")}</p>}
+                {!matching.length && <p className="dock-empty">{tr("ยังไม่มีห้องที่ตรงกับตัวกรอง")}</p>}
               </div>
               {runs.length > 0 && (
                 <section className="dock-runs">
@@ -396,11 +396,11 @@ export function RightDock({
                   <label className="task-target">
                     {tr("ส่งงานไปที่")}
                     <select
-                      aria-label={tr("session รับงาน")}
+                      aria-label={tr("ห้องรับงาน")}
                       value={recipient}
                       onChange={e => setRecipient(e.target.value)}
                     >
-                      <option value="">{tr("เลือก session รับงาน")}</option>
+                      <option value="">{tr("เลือกห้องรับงาน")}</option>
                       {(projectActiveSessions.length ? projectActiveSessions : activeSessions).map(s => (
                         <option key={s.id} value={s.id}>
                           {s.name} ({paneView(s) === 'chat' ? tr("แชต") : 'Terminal'})
@@ -474,7 +474,7 @@ export function RightDock({
                         onClick={() => void deliver(item)}
                       >
                         <Play size={12} />
-                        {sending === item.id ? tr("กำลังส่ง…") : tr("ส่งเข้า session")}
+                        {sending === item.id ? tr("กำลังส่ง…") : tr("ส่งเข้าห้อง")}
                       </button>
                       <button
                         className="text-button"
@@ -491,7 +491,7 @@ export function RightDock({
                       {view === 'tasks' && (
                         <button
                           className="text-button"
-                          title={tr("ส่งต่องานนี้พร้อมข้อสรุปไปยัง session ที่เลือก")}
+                          title={tr("ส่งต่องานนี้พร้อมข้อสรุปไปยังห้องที่เลือก")}
                           onClick={() => {
                             const summary = getLatestSummary();
                             const promptText = summary
@@ -539,7 +539,7 @@ export function RightDock({
                 {!items.length && !editing && (
                   <p className="dock-empty">
                     {view === 'tasks'
-                      ? tr("เพิ่มงานแล้วส่งคำสั่งให้ session ที่เลือก เมื่อทำเสร็จให้ทำเครื่องหมายด้วยตนเอง")
+                      ? tr("เพิ่มงานแล้วส่งคำสั่งให้ห้องที่เลือก เมื่อทำเสร็จให้ทำเครื่องหมายด้วยตนเอง")
                       : tr("บันทึกคำสั่งที่ใช้บ่อย แล้วกดใช้เพื่อใส่ในช่องคำสั่งก่อนส่ง")}
                   </p>
                 )}

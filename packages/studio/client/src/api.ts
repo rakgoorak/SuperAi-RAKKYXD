@@ -160,6 +160,8 @@ export interface Session {
   selfUpdated?: boolean;
   updateFailed?: boolean;
   createdAt?: number;
+  /** What the room is doing right now: the AI is answering, or it waits for the user. */
+  activity?: "working" | "waiting";
 }
 export interface ClarifyQuestion { id: string; header: string; question: string; multiSelect: boolean; options: { label: string; description: string; recommended: boolean }[]; }
 export interface ClarifyAnswer { selected: string[]; other: string; }

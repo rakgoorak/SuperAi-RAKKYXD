@@ -8,7 +8,7 @@ import { NextSteps } from './NextSteps';
 import { ResponseActions } from './ResponseActions';
 import { ConversationInteractions } from './ConversationInteractions';
 import { ConversationExport } from './ConversationExport';
-import { ArrowDown, History, Pencil } from 'lucide-react';
+import { ArrowDown, History } from 'lucide-react';
 import { MessageAttachments } from './MessageAttachments';
 import { stepLabel } from '../stepLabel';
 import { QuestionCard, type QuestionItem } from './QuestionCard';
@@ -599,7 +599,6 @@ export function ChatView({ sessionId, name, active = true }: { sessionId: string
   return (
     <ImageEndpointContext.Provider value={`/api/terminals/${encodeURIComponent(sessionId)}/preview-file`}><ConversationInteractions sessionId={sessionId} active={active} messages={items} revision={items} onSearch={setSearch}><div className="chat-view">
       <div className="conversation-export-position"><ConversationExport title={name} sessionId={sessionId} /></div>
-      <button type="button" className="conversation-rename-trigger" aria-label={tr("เปลี่ยนชื่อห้อง")} title={tr("เปลี่ยนชื่อห้อง")} onClick={() => window.dispatchEvent(new CustomEvent('superai:rename-session', { detail: sessionId }))}><Pencil size={13} /></button>
       {pendingPermissions.length > 0 && <div className="chat-permission-banner" role="status"><span>{tr("รอการอนุญาต")} {pendingPermissions.length} {tr("รายการ · งานจะดำเนินต่อหลังตอบ")}</span><button type="button" className="secondary" onClick={() => scroller.current?.querySelector('.chat-permission.pending')?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{tr("ดูคำขอ")}</button></div>}
       {popupPermission && <div className="chat-permission-overlay" role="presentation">
         <div className="chat-permission-popup" role="dialog" aria-modal="true" aria-label={tr`${name} ขออนุญาต`}>
@@ -624,9 +623,8 @@ export function ChatView({ sessionId, name, active = true }: { sessionId: string
         <OffscreenRoot.Provider value={scroller}><div className="chat-column" ref={columnRef}>
           {!items.length && (
             <div className="chat-empty">
-              <strong>{tr("คุยกับ")} {name}</strong>
-              <span>{tr("พิมพ์ในช่องคำสั่งด้านล่างแล้วกดส่ง")} {name} {tr("ทำงานในโฟลเดอร์โปรเจกต์นี้ แก้ไฟล์และรันคำสั่งได้เอง")}</span>
-              <small>{tr("เลือก Model, Effort, /skills และเข้าสู่ระบบได้ที่ช่องคำสั่งด้านล่าง เมื่อเลือก session นี้อยู่")}</small>
+              <strong>{tr`คุยกับ ${name}`}</strong>
+              <span>{tr("พิมพ์ข้อความด้านล่างเพื่อเริ่ม AI จะทำงานกับไฟล์ในโฟลเดอร์ของโปรเจกต์นี้")}</span>
             </div>
           )}
           {groupedBlocks.map((block) => { const view = (() => {

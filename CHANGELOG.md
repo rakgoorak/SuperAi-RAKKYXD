@@ -12,7 +12,14 @@ Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/
 - Connecting an AI takes one button. It installs what is missing, opens the sign-in page and notices by itself when the sign-in is done. The same list is the first screen of a new install and Settings > Connect AI, which replaces the separate AI Tools and AI Accounts pages. A folder is no longer needed first (`packages/studio/client/src/components/ConnectAi.tsx`, `SetupGuide.tsx`, `packages/studio/server/StudioServer.ts`).
 - One look for the whole app, in the logo's colours, with four kinds of button. Toolbar buttons show their names, and the main button starts a new chat (`packages/studio/client/src/design.css`).
 - Modes are now called Chat, Multi-AI Chat and AI team, and each AI has the same name on every screen.
+- Several chats at once: one bar with "One at a time" and "Side by side" replaces four icons and a list. A chat opens next to another by right-click or by dragging it from the side bar or a tab, and Ctrl+1 to Ctrl+9 jump between chats (`packages/studio/client/src/components/SessionCanvas.tsx`, `RoomMenu.tsx`, `rooms.css`).
+- X on a tab or a pane closes a chat from view and keeps it in the side bar. It used to delete the chat. Deleting is now in the "…" menu, with rename, find, export, terminal view and moving.
+- "Open several chats" is a list of AIs with a number next to each. The new chats open together, and a set can be saved.
+- Adding a project starts with the folder, which also fills in the name.
 - The app opens about twice as fast after an install, an update or a restart of the computer: the server now ships as 8 files instead of over 200, and Playwright is loaded when a browser is first used instead of at every start (`scripts/bundle-server.mjs`, `scripts/stage-app.mjs`, `packages/studio/server/ExternalBrowser.ts`, `packages/core/src/providers/BrowserLogin.ts`).
+
+### Added
+- Every chat shows what it is doing: the AI is working, it waits for your answer, or it finished while you looked elsewhere. A chat that needs an answer is also called out above the chats. The green dot used to mean only that the program was open (`packages/studio/server/CliChat.ts`, `TerminalSessionManager.ts`, `packages/studio/client/src/roomState.ts`).
 
 ### Fixed
 - When an account cannot be checked, the app asks before it starts a new sign-in, because that replaces the account already signed in.

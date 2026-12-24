@@ -13,6 +13,7 @@ import {
   Folder,
   FolderPlus,
   Plus,
+  Minus,
   ChevronRight,
   ChevronDown,
   Terminal,
@@ -20,11 +21,7 @@ import {
   Bot,
   Settings,
   Globe,
-  LayoutGrid,
-  Rows2,
-    SlidersHorizontal,
-  Minimize2,
-  PanelTop,
+  Columns2,
   PanelLeftClose,
   PanelLeftOpen,
   Send,
@@ -46,8 +43,6 @@ import {
   Puzzle,
   Download,
   Users,
-  Eye,
-  EyeOff,
   ExternalLink,
   Server,
   Languages,
@@ -64,7 +59,10 @@ import { ConversationExport } from './components/ConversationExport';
 import { namedSessions, sessionAliases } from './sessionNames';
 import { Star } from 'lucide-react';
 import './usability.css';
-import { paneView } from "./paneView";
+import { CHAT_CLIS, paneView } from "./paneView";
+import { RoomMenu, type RoomAction } from "./components/RoomMenu";
+import { RoomDot } from "./components/RoomState";
+import { finishedRooms, roomState } from "./roomState";
 import { PROVIDER_LABEL, useCloudKeys, isCloud as isApiProvider } from './providers';
 import { chatPrefs, sendChatCommand, setChatPrefs } from "./chatControls";
 import { SessionChatControls } from "./components/SessionChatControls";
@@ -114,6 +112,7 @@ import { composerDraftKey, useComposerDrafts } from "./composerDrafts";
 import { tr } from './i18n';
 // Last, so the shared buttons and colours win over the older screen styles.
 import './design.css';
+import "./rooms.css";
 
 type Mode = "agent" | "code" | "chat";
 type Dialog = "history" | "changes" | "session-delete" | "session" | "settings" | "project" | "delete" | "clear" | "setup" | "skills" | "update" | null;
@@ -174,6 +173,10 @@ export function App() {
     const saved = initial("superai-canvas-layout-v2", "tabs");
     return ["auto", "tabs", "stack", "split", "3", "4"].includes(saved) ? saved as CanvasLayout : "tabs";
   });
+  const [gridLayout, setGridLayout] = useState<CanvasLayout>(() => {
+    const saved = initial("superai-grid-layout", layout);
+    return ["auto", "stack", "split", "3", "4"].includes(saved) ? saved as CanvasLayout : "auto";
+  });
   const [zoomed, setZoomed] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [composerPanelOpen, setComposerPanelOpen] = useState(false);
@@ -226,7 +229,17 @@ export function App() {
   const [launchType, setLaunchType] = useState("claude-code");
   const [sessionWs, setSessionWs] = useState("");
   const [count, setCount] = useState(1);
-  const launchTotal = launchPlan?.reduce((n, seat) => n + seat.count, 0) || count;
+  const launchSeats: LaunchSeat[] = launchPlan || [{ type: launchType, count }];
+  const launchTotal = launchSeats.reduce((n, seat) => n + seat.count, 0);
+  const setLaunchCount = (type: string, amount: number) => {
+    const next = launchSeats.some(seat => seat.type === type) ? launchSeats.map(seat => seat.type === type ? { type, count: amount } : seat) : [...launchSeats, { type, count: amount }];
+    chooseLaunch(next.filter(seat => seat.count > 0));
+  };
+  // One kind of AI keeps its own model choice; a mix uses each AI's default.
+  const chooseLaunch = (seats: LaunchSeat[]) => {
+    if (seats.length === 1) { setLaunchType(seats[0].type); setCount(seats[0].count); setLaunchPlan(null); }
+    else setLaunchPlan(seats);
+  };
   const [projectName, setProjectName] = useState("");
   const [projectPath, setProjectPath] = useState("");
   const [projectInstructions, setProjectInstructions] = useState("");
@@ -333,16 +346,23 @@ export function App() {
   }, [hiddenSessions]);
   const workspaceSessions = sessions.filter((s) => s.wsId === activeWs);
   const visible = workspaceSessions.filter((s) => !hiddenSessions.includes(s.id));
-  const hiddenInWorkspace = workspaceSessions.filter((s) => hiddenSessions.includes(s.id));
+  const several = layout !== "tabs" && !zoomed;
+  // Rooms taken off the screen only to show two side by side; they come back with "one at a time".
+  const setAside = useRef<string[]>([]);
+  /** Takes a room off the screen. Its conversation stays, and the side bar opens it again. */
   const hideSession = useCallback((id: string) => {
     setHiddenSessions((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    const left = workspaceSessions.filter((s) => s.id !== id && !hiddenSessions.includes(s.id));
     if (selected === id) {
-      const nextVisible = workspaceSessions.find((s) => s.id !== id && !hiddenSessions.includes(s.id));
-      setSelected(nextVisible?.id || "");
+      setSelected(left[0]?.id || "");
       setZoomed(false);
     }
-    setNotice(tr("ซ่อน session พับเก็บไว้แล้ว · คลิกชื่อในแถบซ้ายหรือแถบด้านบนเพื่อเปิดกลับมาได้ตลอดเวลา"));
-  }, [selected, workspaceSessions, hiddenSessions]);
+    if (left.length < 2 && !zoomed) setLayout("tabs");
+    try {
+      const told = Number(localStorage.getItem("superai-close-told") || 0);
+      if (told < 3) { localStorage.setItem("superai-close-told", String(told + 1)); setNotice(tr("ปิดจากหน้าจอแล้ว · ห้องยังอยู่ในแถบซ้าย คลิกเพื่อเปิดอีกครั้ง")); }
+    } catch {}
+  }, [selected, workspaceSessions, hiddenSessions, zoomed]);
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
   const unhideSession = useCallback((id: string) => {
@@ -354,11 +374,82 @@ export function App() {
     setSelected(id);
     setMode("code");
   }, []);
-  const unhideAllWorkspaceSessions = useCallback(() => {
-    const wsIds = new Set(workspaceSessions.map((s) => s.id));
-    setHiddenSessions((prev) => prev.filter((id) => !wsIds.has(id)));
-  }, [workspaceSessions]);
   const selectedSession = visible.find((s) => s.id === selected);
+  const showOne = () => {
+    const back = setAside.current; setAside.current = [];
+    if (back.length) setHiddenSessions(current => current.filter(id => !back.includes(id)));
+    setLayout("tabs"); setZoomed(false);
+  };
+  const showSeveral = () => {
+    // With one room open, bring in the next few so there is something to see side by side.
+    if (visible.length < 2) {
+      const add = workspaceSessions.filter(s => hiddenSessions.includes(s.id)).slice(-3).map(s => s.id);
+      setHiddenSessions(current => current.filter(id => !add.includes(id)));
+    }
+    setZoomed(false); setLayout(gridLayout);
+  };
+  /** Shows exactly these rooms of the project; the others stay in the side bar. */
+  const showTogether = (ids: string[], wsId = activeWs) => {
+    const others = sessionsRef.current.filter(s => s.wsId === wsId && !ids.includes(s.id)).map(s => s.id);
+    setHiddenSessions(current => {
+      setAside.current = [...new Set([...setAside.current, ...others.filter(id => !current.includes(id))])];
+      return [...new Set([...current, ...others])].filter(id => !ids.includes(id));
+    });
+    setZoomed(false); setLayout(gridLayout);
+  };
+  const openBeside = (id: string, side: "left" | "right" = "right") => {
+    const room = sessions.find(s => s.id === id);
+    if (!room || room.wsId !== activeWs || !selectedSession || id === selectedSession.id) { unhideSession(id); return; }
+    window.dispatchEvent(new CustomEvent("superai:place-room", { detail: { id, next: selectedSession.id, side } }));
+    if (several) setHiddenSessions(current => current.filter(item => item !== id));
+    else showTogether([selectedSession.id, id]);
+    setSelected(id); setTarget("active"); setMode("code");
+  };
+  const renameRoom = async (id: string, name: string) => {
+    setError('');
+    const updated = await post<Session>(`/api/terminals/${id}/name`, { name });
+    const aliases = sessionAliases(); delete aliases[id];
+    try { localStorage.setItem('superai-pane-names', JSON.stringify(aliases)); } catch { /* The canonical name is already saved on the server. */ }
+    setSessions(current => current.map(item => item.id === id ? { ...item, ...updated } : item));
+  };
+  const onScreen = (id: string) => mode === "code" && !!selectedSession && (several ? visible.some(s => s.id === id) : selected === id);
+  // Rooms whose AI finished while the user looked elsewhere keep a mark until they are opened.
+  const [finished, setFinished] = useState<Set<string>>(new Set());
+  const activityBefore = useRef(new Map<string, string | undefined>());
+  useEffect(() => {
+    const done = finishedRooms(activityBefore.current, sessions, new Set(sessions.filter(s => onScreen(s.id)).map(s => s.id)));
+    activityBefore.current = new Map(sessions.map(s => [s.id, s.activity]));
+    setFinished(current => {
+      const next = new Set([...current, ...done].filter(id => !onScreen(id) && sessions.some(s => s.id === id)));
+      return next.size === current.size && [...next].every(id => current.has(id)) ? current : next;
+    });
+  }, [sessions, selected, mode, several, hiddenSessions]);
+  // The one menu for a room: right-click, or "…" in the side bar, on a tab or on a pane.
+  const [roomMenu, setRoomMenu] = useState<{ id: string; x: number; y: number; list?: boolean; extra?: RoomAction[] } | null>(null);
+  const closeRoomMenu = useCallback(() => setRoomMenu(null), []);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [dragRoom, setDragRoom] = useState("");
+  const roomActions = (room: Session, list = false, extra: RoomAction[] = []): RoomAction[] => {
+    const shown = onScreen(room.id), here = room.wsId === activeWs, open = here && !hiddenSessions.includes(room.id), chat = paneView(room) === "chat";
+    const tool = (name: "find" | "export") => () => {
+      setSelected(room.id);
+      setTimeout(() => window.dispatchEvent(new CustomEvent("superai:room-tool", { detail: { id: room.id, tool: name } })), 30);
+    };
+    return [
+      ...(list && !shown ? [{ label: tr("เปิดห้องนี้"), icon: MessageSquare, run: () => unhideSession(room.id) }] : []),
+      ...(!shown && mode === "code" && selectedSession ? [{ label: tr("เปิดข้างห้องที่ดูอยู่"), icon: Columns2, disabled: !here, note: here ? undefined : tr("ใช้ได้กับห้องในโปรเจกต์เดียวกัน"), run: () => openBeside(room.id) }] : []),
+      { label: tr("เปลี่ยนชื่อ"), icon: Pencil, line: true, run: () => { if (list) setRenaming({ id: room.id, name: room.name }); else window.dispatchEvent(new CustomEvent("superai:rename-session", { detail: room.id })); } },
+      ...(chat && shown ? [
+        { label: tr("ค้นหาในบทสนทนา"), icon: Search, keys: "Ctrl+F", run: tool("find") },
+        { label: tr("ส่งออกบทสนทนา"), icon: Download, run: tool("export") }] : []),
+      ...(CHAT_CLIS.includes(room.agentType) && !room.authOnly ? [{ label: chat ? tr("เปลี่ยนเป็นมุมมอง Terminal") : tr("เปลี่ยนเป็นมุมมองแชต"), icon: chat ? Terminal : MessageSquare, run: () => switchView(room.id, chat ? "terminal" : "chat") }] : []),
+      { label: tr`เปิดห้องใหม่กับ ${providerIdentity(room.agentType).label}`, icon: Plus, run: () => openSession(room.agentType, room.wsId) },
+      ...extra,
+      ...(open ? [{ label: tr("ปิดจากหน้าจอ"), icon: X, line: true, note: tr("ห้องยังอยู่ในแถบซ้าย"), run: () => hideSession(room.id) }] : []),
+      { label: tr("ลบห้องนี้…"), icon: Trash2, danger: true, line: !open, disabled: busy, run: () => { setDeleteSession({ id: room.id, name: room.name }); setDialog("session-delete"); } },
+    ];
+  };
+  const menuRoom = roomMenu && sessions.find(s => s.id === roomMenu.id);
   // Chat sessions take messages without a running terminal.
   const running = visible.filter((s) => s.status === "running" || paneView(s) === "chat");
   // The one chat session the composer sends to gets its Model/Effort/skills/account controls there.
@@ -473,6 +564,7 @@ export function App() {
   }, [visible, selected, activeWs]);
   useEffect(() => {
     localStorage.setItem("superai-canvas-layout-v2", layout);
+    if (layout !== "tabs") { setGridLayout(layout); localStorage.setItem("superai-grid-layout", layout); }
   }, [layout]);
   useEffect(() => {
     if (!notice) return;
@@ -588,7 +680,7 @@ export function App() {
     const wsObj = workspaces.find((w) => w.id === preferredWs);
     setSessionWs(wsObj && !isGeneralChatWorkspace(wsObj) ? wsObj.id : "");
     setCount(1);
-    setLaunchPlan(null);
+    setLaunchPlan(type ? null : []);
     setDialog("session");
   };
   const spawn = () =>
@@ -601,7 +693,7 @@ export function App() {
         const cli = sessionProviders.find(c => c.id === type);
         if (!cli?.available) throw new Error(tr`ไม่พบ CLI ${cli?.name || type} กรุณาติดตั้งก่อน`);
         const capacity = cli.maxSessions - sessions.filter(s => s.agentType === type && ["running", "stopping", "error"].includes(s.status)).length;
-        if (amount > capacity) throw new Error(tr`${cli.name} เปิดเพิ่มได้อีก ${Math.max(0, capacity)} session`);
+        if (amount > capacity) throw new Error(tr`${cli.name} เปิดเพิ่มได้อีก ${Math.max(0, capacity)} ห้อง`);
       }
       const targetWorkspace = (sessionWs ? workspaces.find(w => w.id === sessionWs) : undefined)
         || await post<Workspace>("/api/workspaces/quick-chat");
@@ -610,6 +702,7 @@ export function App() {
       const remaining = plan.flatMap(seat => Array.from({ length: seat.count }, () => seat.type));
       let opened = 0;
       let lastOpenedId = "";
+      const openedIds: string[] = [];
       try {
         for (const type of [...remaining]) {
           const cli = sessionProviders.find(c => c.id === type)!;
@@ -625,7 +718,7 @@ export function App() {
             if (session.status === "error") throw new Error(tr`เปิด ${cli.name} ไม่สำเร็จ กรุณาตรวจการติดตั้ง CLI`);
             const created = namedSessions([session])[0];
             if (supportsModel && (chosen.model || chosen.effort)) setChatPrefs(created.id, { model: chosen.model, effort: chosen.effort });
-            lastOpenedId = created.id;
+            lastOpenedId = created.id; openedIds.push(created.id);
             refreshSeq.current++;
             setSessions(current => current.some(item => item.id === created.id) ? current : [...current, created]);
             setHiddenSessions(current => current.filter(id => id !== created.id));
@@ -638,15 +731,17 @@ export function App() {
         setMode("code");
         setDialog(null);
         setLaunchPlan(null);
+        // Opening several at once is for seeing them together.
+        if (openedIds.length > 1 && !several) showTogether(openedIds, targetWorkspace.id);
       } catch (e) {
         const pending = new Map<string, number>();
         remaining.forEach(type => pending.set(type, (pending.get(type) || 0) + 1));
         setLaunchPlan([...pending].map(([type, amount]) => ({ type, count: amount })));
-        throw new Error(tr`เปิดสำเร็จ ${opened} session · เหลือ ${remaining.length} session ที่ยังไม่ได้เปิด ลองใหม่จะเปิดเฉพาะที่เหลือ: ${(e as Error).message}`);
+        throw new Error(tr`เปิดสำเร็จ ${opened} ห้อง · เหลือ ${remaining.length} ห้องที่ยังไม่ได้เปิด ลองใหม่จะเปิดเฉพาะที่เหลือ: ${(e as Error).message}`);
       } finally {
         await refresh().catch(() => {
           setConnected(false);
-          setError(tr("อ่านสถานะล่าสุดไม่ได้ กำลังลองเชื่อมต่อใหม่ · session ที่เปิดสำเร็จยังทำงานอยู่"));
+          setError(tr("อ่านสถานะล่าสุดไม่ได้ กำลังลองเชื่อมต่อใหม่ · ห้องที่เปิดสำเร็จยังทำงานอยู่"));
         });
         if (lastOpenedId) {
           setSelected(lastOpenedId);
@@ -660,7 +755,7 @@ export function App() {
     task(async () => {
       const result = await post(`/api/terminals/${id}/kill`);
       if (!result.success)
-        throw new Error(tr("ปิด session ไม่สำเร็จ กรุณาลองใหม่"));
+        throw new Error(tr("ปิดห้องไม่สำเร็จ กรุณาลองใหม่"));
       if (pendingQuick.current?.session.id === id) {
         pendingQuick.current = undefined;
         saveQuickConversationState(starterDraftScopes.current);
@@ -783,7 +878,7 @@ export function App() {
               );
         if (!recipients.length)
           throw new Error(
-            tr("ไม่มี terminal ที่กำลังทำงาน กรุณาเปิด session ก่อน"),
+            tr("ไม่มี terminal ที่กำลังทำงาน กรุณาเปิดห้องก่อน"),
           );
         const allChat = recipients.every((recipient) => paneView(recipient) === "chat");
         if (allChat) {
@@ -853,7 +948,7 @@ export function App() {
             });
             if (!result.success)
               throw new Error(
-                tr`ส่งไป ${recipient.name} ไม่สำเร็จ กรุณาตรวจ session`,
+                tr`ส่งไป ${recipient.name} ไม่สำเร็จ กรุณาตรวจห้อง`,
               );
           }
         } catch (err) {
@@ -866,7 +961,7 @@ export function App() {
           : interruptedCount
             ? tr("หยุดคำตอบเดิม แล้วส่งข้อความใหม่ทันที")
             : target === "all"
-              ? tr`ส่งให้ ${recipients.length} session ในโปรเจกต์นี้แล้ว`
+              ? tr`ส่งให้ ${recipients.length} ห้องในโปรเจกต์นี้แล้ว`
               : recipients.every(r => paneView(r) === "chat") ? "" : tr("ส่งคำสั่งแล้ว");
         if (sentNotice) setNotice(sentNotice);
       } else {
@@ -946,12 +1041,10 @@ export function App() {
       refreshSeq.current++;
       setSessions(current => current.some(item => item.id === created.id) ? current : [...current, created]);
       if (created.wsId) setActiveWs(created.wsId);
-      setHiddenSessions(current => side
-        ? [...new Set([...current, ...sessions.filter(item => item.wsId === created.wsId && item.id !== sourceId && item.id !== created.id).map(item => item.id)])].filter(id => id !== sourceId && id !== created.id)
-        : current.filter(id => id !== created.id));
+      if (side) showTogether([sourceId, created.id], created.wsId);
+      else { setHiddenSessions(current => current.filter(id => id !== created.id)); setZoomed(false); setLayout('tabs'); }
       newConversationWorkspace.current = null;
-      setSelected(created.id); setTarget('active'); setMode('code'); setZoomed(false);
-      setLayout(side ? 'split' : 'tabs');
+      setSelected(created.id); setTarget('active'); setMode('code');
       setNotice(side ? tr("เปิด Side chat แล้ว · บริบทพร้อมสำหรับข้อความถัดไป") : tr("สร้างห้องแยกพร้อมประวัติแล้ว · ห้องเดิมยังอยู่"));
       requestAnimationFrame(() => composer.current?.focus());
     };
@@ -994,7 +1087,7 @@ export function App() {
       window.removeEventListener('superai:open-artifact', openArtifactEvent);
       window.removeEventListener("superai:refresh-runs", reload);
     };
-  }, [sessions, activeWs, showError, setDraft, setDraftFor]);
+  }, [sessions, activeWs, gridLayout, showError, setDraft, setDraftFor]);
   useEffect(() => {
     const handlePaletteKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -1038,7 +1131,7 @@ export function App() {
             : running.filter(
                 (s) => s.id === selected,
               );
-        if (!recipients.length) throw new Error(tr("ไม่มี session ที่กำลังทำงาน"));
+        if (!recipients.length) throw new Error(tr("ไม่มีห้องที่กำลังทำงาน"));
         for (const s of recipients) {
           if (paneView(s) === "chat") {
             await post(`/api/terminals/${s.id}/chat/cancel`);
@@ -1049,7 +1142,7 @@ export function App() {
           });
           if (!r.success) throw new Error(tr("ส่งคำสั่งหยุดไม่สำเร็จ"));
         }
-        setNotice(tr("ส่ง Ctrl+C ให้ session ที่เลือกแล้ว"));
+        setNotice(tr("ส่ง Ctrl+C ให้ห้องที่เลือกแล้ว"));
       }
     });
   const folder = () =>
@@ -1178,7 +1271,7 @@ export function App() {
                 <span className="breadcrumb-session">{selectedSession.name}</span>
               </>
             )}
-            <span className={`status-dot ${connected ? "" : "offline"}`} title={connected ? t("titlebar.connected", "เชื่อมต่อแล้ว") : t("titlebar.reconnecting", "กำลังเชื่อมต่อใหม่")} />
+            {!connected && <span className="breadcrumb-offline" role="status">{t("titlebar.reconnecting", "กำลังเชื่อมต่อใหม่")}</span>}
           </div>
         </div>
 
@@ -1363,15 +1456,8 @@ export function App() {
                           {isGeneral ? <MessageSquare size={15} /> : <Folder size={15} />}
                           <span>{ws.name}</span>
                           {ws.favorite && <Star size={12} className="project-favorite-mark" aria-label={tr("โปรเจกต์โปรด")} />}
-                          {entries.filter((s) => s.status === "running")
-                            .length > 0 && (
-                            <small>
-                              {
-                                entries.filter((s) => s.status === "running")
-                                  .length
-                              }
-                            </small>
-                          )}
+                          {!isExpanded && <RoomDot state={entries.some(s => s.activity === "waiting") ? "waiting" : entries.some(s => s.activity === "working") ? "working" : entries.some(s => finished.has(s.id)) ? "done" : ""} />}
+                          {!isExpanded && entries.length > 0 && <small title={tr`${entries.length} ห้อง`}>{entries.length}</small>}
                         </button>
                         <button
                           className="icon-button project-more"
@@ -1387,6 +1473,10 @@ export function App() {
                             const updated = await api<Workspace>(`/api/workspaces/${ws.id}`, { method: 'PATCH', body: JSON.stringify({ favorite: !ws.favorite }) });
                             setWorkspaces(current => current.map(item => item.id === ws.id ? updated : item)); setMenu('');
                           })}><Star size={13} />{ws.favorite ? tr("เอาออกจากโปรเจกต์โปรด") : tr("เพิ่มในโปรเจกต์โปรด")}</button>
+                          {entries.length > 1 && <button onClick={() => {
+                            setHiddenSessions(current => current.filter(id => !entries.some(s => s.id === id)));
+                            setActiveWs(ws.id); setSelected(entries.some(s => s.id === selected) ? selected : entries[0].id); setMode("code"); setZoomed(false); setLayout(gridLayout); setMenu("");
+                          }}><Columns2 size={13} /> {tr("ดูทุกห้องพร้อมกัน")}</button>}
                           <button onClick={() => openProject(ws)}>
                             <Pencil size={13} /> {tr("แก้ไขชื่อ / คำสั่งประจำโปรเจกต์")}
                           </button>
@@ -1405,47 +1495,41 @@ export function App() {
                       {isExpanded && (
                         <div className="project-sessions">
                           {entries.map((s) => {
-                            const isHidden = hiddenSessions.includes(s.id);
                             const providerLabel = providerIdentity(s.agentType).label;
                             const duplicateProvider = s.name.toLowerCase().startsWith(providerLabel.toLowerCase()) && paneView(s) !== "terminal";
                             return (
-                              <div key={s.id} className={`sidebar-session-row ${isHidden ? "is-hidden" : ""}`}>
+                              <div key={s.id} className={`sidebar-session-row ${onScreen(s.id) ? "on-screen" : ""} ${roomMenu?.id === s.id ? "menu-open" : ""}`}
+                                draggable={renaming?.id !== s.id}
+                                onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("application/x-superai-room", s.id); setTimeout(() => setDragRoom(s.id)); }}
+                                onDragEnd={() => setDragRoom("")}
+                                onContextMenu={(e) => { e.preventDefault(); setRoomMenu({ id: s.id, x: e.clientX, y: e.clientY, list: true }); }}
+                              >
+                                {renaming?.id === s.id ? (
+                                  <form className="sidebar-session-rename" onSubmit={(e) => { e.preventDefault(); const { id, name } = renaming; if (name.trim()) void renameRoom(id, name.trim()).then(() => setRenaming(null), (problem) => showError((problem as Error).message)); }}>
+                                    <input autoFocus aria-label={tr("ชื่อห้องใหม่")} maxLength={60} value={renaming.name} onFocus={(e) => e.target.select()}
+                                      onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null); }} />
+                                    <button type="submit" className="icon-button" disabled={!renaming.name.trim()} title={tr("บันทึกชื่อ")} aria-label={tr("บันทึกชื่อ")}><Check size={14} /></button>
+                                  </form>
+                                ) : (<>
                                 <button
-                                  className={`sidebar-session ${s.id === selected && mode === "code" && !isHidden ? "active" : ""} ${isHidden ? "is-hidden" : ""}`}
-                                  title={isHidden ? tr`${s.name} (ซ่อนอยู่ · คลิกเพื่อเปิดกลับมาแสดงบนหน้าจอ)` : s.name}
-                                  onClick={() => {
-                                    unhideSession(s.id);
-                                  }}
+                                  className={`sidebar-session ${s.id === selected && mode === "code" && !hiddenSessions.includes(s.id) ? "active" : ""}`}
+                                  title={s.name}
+                                  onClick={() => unhideSession(s.id)}
                                 >
                                   <ProviderBadge provider={s.agentType} compact />
                                   <span className="sidebar-session-copy"><span>{s.name}</span><small className={duplicateProvider ? "sr-only" : ""}>{providerLabel}{paneView(s) === "terminal" ? ' · Terminal' : ''}</small></span>
-                                  {isHidden && <small className="sidebar-hidden-badge">{tr("ซ่อนอยู่")}</small>}
-                                  <span
-                                    className={`status-dot ${s.status === "running" || paneView(s) === "chat" ? "" : s.status === "error" ? "bad" : "offline"}`}
-                                  />
+                                  <RoomDot state={roomState(s, finished.has(s.id))} />
                                 </button>
                                 <button
-                                  className={`sidebar-session-visibility ${isHidden ? "is-hidden" : ""}`}
-                                  title={isHidden ? tr`แสดง ${s.name} บนหน้าจอ` : tr`ซ่อน ${s.name} พับเก็บไว้ก่อน`}
-                                  aria-label={isHidden ? tr`แสดง ${s.name}` : tr`ซ่อน ${s.name}`}
-                                  onClick={() => {
-                                    if (isHidden) unhideSession(s.id);
-                                    else hideSession(s.id);
-                                  }}
+                                  className="sidebar-session-more"
+                                  aria-haspopup="menu"
+                                  title={tr`ตัวเลือกของ ${s.name}`}
+                                  aria-label={tr`ตัวเลือกของ ${s.name}`}
+                                  onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setRoomMenu({ id: s.id, x: box.left, y: box.bottom + 4, list: true }); }}
                                 >
-                                  {isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                                  <MoreHorizontal size={14} />
                                 </button>
-                                <button
-                                  className="sidebar-session-delete"
-                                  title={tr`ลบ ${s.name}`}
-                                  aria-label={tr`ลบ ${s.name}`}
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setDeleteSession({id: s.id, name: s.name}); setDialog("session-delete");
-                                  }}
-                                >
-                                  <Trash2 size={12} />
-                                </button>
+                                </>)}
                               </div>
                             );
                           })}
@@ -1543,91 +1627,13 @@ export function App() {
               </button>
             </div>
           )}
-              <div className={`canvas-heading ${mode === "code" && (!selectedSession || visible.length <= 1) && !hiddenInWorkspace.length && !zoomed ? "canvas-heading-quiet" : ""}`}>
+              {mode !== "code" && <div className="canvas-heading">
                 <div>
-                  <span className="section-icon">
-                    {mode === "code" ? (
-                      <Terminal size={16} />
-                    ) : mode === "agent" ? (
-                      <Layers size={16} />
-                    ) : (
-                      <MessageSquare size={16} />
-                    )}
-                  </span>
-                  <h1>
-                    {mode === "code"
-                      ? t("canvas.workspace_room", "ห้องทำงาน")
-                      : mode === "agent"
-                        ? t("mode.agent", "ทีม Agent")
-                        : t("mode.chat", "ถามหลาย AI")}
-                  </h1>
-                  <span className="count-badge">
-                    {mode === "code"
-                      ? tr`${visible.length} ห้อง`
-                      : `${conversation.length} ${t(conversation.length === 1 ? "canvas.tasks_unit_one" : "canvas.tasks_unit", "งาน")}`}
-                  </span>
-                  {mode === "code" && hiddenInWorkspace.length > 0 && (
-                    <div className="hidden-sessions-bar" role="group" aria-label={tr("session ที่ซ่อนอยู่")}>
-                      <span className="hidden-sessions-label">
-                        <EyeOff size={12} /> {tr("ซ่อนอยู่")} {hiddenInWorkspace.length}:
-                      </span>
-                      {hiddenInWorkspace.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className="hidden-session-chip"
-                          title={tr`คลิกเพื่อแสดง ${s.name} กลับมาบนหน้าจอ`}
-                          onClick={() => unhideSession(s.id)}
-                        >
-                          <Eye size={11} />
-                          <span>{s.name.split("·")[0].trim() || s.name}</span>
-                        </button>
-                      ))}
-                      {hiddenInWorkspace.length > 1 && (
-                        <button
-                          type="button"
-                          className="hidden-session-restore-all"
-                          title={tr("แสดงทุก session ที่ซ่อนอยู่ในโปรเจกต์นี้")}
-                          onClick={unhideAllWorkspaceSessions}
-                        >
-                          {tr("แสดงทั้งหมด")}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <span className="section-icon">{mode === "agent" ? <Layers size={16} /> : <MessageSquare size={16} />}</span>
+                  <h1>{mode === "agent" ? t("mode.agent", "ทีม Agent") : t("mode.chat", "ถามหลาย AI")}</h1>
+                  {conversation.length > 0 && <span className="count-badge">{conversation.length} {t(conversation.length === 1 ? "canvas.tasks_unit_one" : "canvas.tasks_unit", "งาน")}</span>}
                 </div>
                 <div className="inline">
-                  {mode === "code" ? (
-                    <>
-                      <span className="running-label">
-                        <span className="status-dot" />
-                        {running.length} {t("canvas.running_unit", "กำลังทำงาน")}
-                      </span>
-                      {zoomed && (
-                        <button className="text-button" onClick={() => setZoomed(false)} title={tr("กลับการจัดวางเดิม")}>
-                          <Minimize2 size={14} /> {tr("กลับการจัดวางเดิม")}
-                        </button>
-                      )}
-                      <div className="layout-switch" role="group" aria-label={tr("การจัดวาง session")}>
-                        {([
-                          ["auto", tr("จัดพอดีจอ"), SlidersHorizontal],
-                          ["tabs", tr("เต็มพื้นที่"), PanelTop],
-                          ["stack", tr("เรียงแนวตั้ง"), Rows2],
-                          ["split", tr("แบ่งสองคอลัมน์"), LayoutGrid],
-                        ] as const).map(([value, label, Icon]) => (
-                          <button key={value} className="icon-button" title={label}
-                            aria-pressed={!zoomed && layout === value}
-                            onClick={() => { setLayout(value); setZoomed(false); }}>
-                            <Icon size={16} />
-                          </button>
-                        ))}
-                      </div>
-                      <select className="column-select" aria-label={tr("จำนวนคอลัมน์")} value={layout} onChange={e => { setLayout(e.target.value as CanvasLayout); setZoomed(false); }}>
-                        <option value="auto">{tr("อัตโนมัติ")}</option><option value="tabs">{tr("เต็มพื้นที่")}</option><option value="stack">{tr("แนวตั้ง")}</option><option value="split">{tr("2 คอลัมน์")}</option><option value="3">{tr("3 คอลัมน์")}</option><option value="4">{tr("4 คอลัมน์")}</option>
-                      </select>
-                    </>
-                  ) : (
-                    <>
                       {mode === "agent" ? (
                         <AgentConfigEditor key={`agent-${activeWs}`} workspaceId={activeWs} clis={clis} ollamaModels={models} disabled={!!activeRun || busy} onChange={setAgentConfig} onFixTools={() => openSession()} />
                       ) : (
@@ -1645,25 +1651,18 @@ export function App() {
                       >
                         <Trash2 size={15} />
                       </button>
-                    </>
-                  )}
                 </div>
-              </div>
+              </div>}
               <div
                 className={`code-workspace ${mode !== "code" ? "not-visible" : ""}`}
               >
                 {workspaceSessions.length > 0 && selectedSession ? (
-                  <SessionCanvas sessions={workspaceSessions} hiddenIds={hiddenSessions} workspaceId={activeWs} selected={selected} layout={layout} zoomed={zoomed} active={mode === "code"} busy={busy}
-                    rename={async (id, name) => {
-                      setError('');
-                      const updated = await post<Session>(`/api/terminals/${id}/name`, { name });
-                      const aliases = sessionAliases(); delete aliases[id];
-                      try { localStorage.setItem('superai-pane-names', JSON.stringify(aliases)); } catch { /* The canonical name is already saved on the server. */ }
-                      setSessions(current => current.map(item => item.id === id ? updated : item));
-                    }}
-                    select={setSelected} zoom={id => { setSelected(id); setZoomed(true); }}
-                    hide={hideSession} unhide={unhideSession} unhideAll={unhideAllWorkspaceSessions}
-                    close={closeSession} restart={restartSession} add={openSession} switchView={switchView}
+                  <SessionCanvas sessions={workspaceSessions} hiddenIds={hiddenSessions} workspaceId={activeWs} selected={selected} layout={layout} zoomed={zoomed} active={mode === "code"}
+                    finished={finished} incoming={dragRoom} rename={renameRoom}
+                    select={setSelected} zoom={id => { setSelected(id); setZoomed(true); }} hide={hideSession}
+                    beside={(id, side) => { setDragRoom(""); openBeside(id, side); }} menu={(id, at, extra) => setRoomMenu({ id, ...at, extra })}
+                    showOne={showOne} showSeveral={showSeveral} arrange={next => { setZoomed(false); setLayout(next); }}
+                    close={closeSession} restart={restartSession} newChat={startNewChat} switchView={switchView}
                     refresh={() => void refresh().catch(() => {})} onError={showError} />
                 ) : (
                   <WorkspaceWelcome clis={clis} openSession={openSession} onMode={setMode} onConnect={() => setDialog("setup")} provider={quickProvider} onProvider={chooseQuickProvider} disabled={busy} />
@@ -1902,7 +1901,7 @@ export function App() {
                       ref={composer}
                       rows={mode === "code" ? 1 : 3}
                       aria-label={tr("คำสั่ง")}
-                      placeholder={mode === 'code' ? target === 'all' ? t("composer.placeholder_all", 'ส่งข้อความถึงทุกห้อง…') : t("composer.placeholder_code", 'พิมพ์ข้อความ…') : mode === 'agent' ? t("composer.placeholder_agent", 'บอกสิ่งที่ต้องการให้ทีมทำ…') : t("composer.placeholder_chat", 'ถาม AI ที่เลือก…')}
+                      placeholder={mode === 'code' ? target === 'all' ? t("composer.placeholder_all", 'ส่งข้อความถึงทุกห้อง…') : several && visible.length > 1 && selectedSession ? tr`พิมพ์ถึง ${selectedSession.name}…` : t("composer.placeholder_code", 'พิมพ์ข้อความ…') : mode === 'agent' ? t("composer.placeholder_agent", 'บอกสิ่งที่ต้องการให้ทีมทำ…') : t("composer.placeholder_chat", 'ถาม AI ที่เลือก…')}
                       title={nextPrompt ? tr("มีข้อความแนะนำ: กด Tab เพื่อใช้ หรือเปิดเมนู + เพื่อดูตัวเลือก") : t("composer.shortcut_hint", 'Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่')}
                       value={draft}
                       onChange={(e) => {
@@ -2008,14 +2007,14 @@ export function App() {
                         className="composer-target"
                         aria-label={tr("เป้าหมายคำสั่ง")}
                         value={target}
-                        title={target === "all" ? tr`ส่งถึงทุก session ในโปรเจกต์นี้ (${running.length})` : tr`ส่งถึง ${selectedSession?.name || tr("session ที่เลือก")}`}
+                        title={target === "all" ? tr`ส่งถึงทุกห้องที่เปิดอยู่ (${running.length})` : tr`ส่งถึง ${selectedSession?.name || tr("ห้องที่เลือก")}`}
                         onChange={(e) => setTarget(e.target.value === "all" ? "all" : "active")}
                       >
                         <option value="active">
                           {tr("ห้องนี้")}
                         </option>
                         <option value="all">
-                          {tr("ทุกห้อง")}
+                          {tr`ทุกห้องที่เปิดอยู่ (${running.length})`}
                         </option>
                       </select>
                     )}
@@ -2121,7 +2120,7 @@ export function App() {
             <div className="dialog-heading">
               <div>
                 <h2 id="dialog-title">
-                  {dialog === "history" ? tr("ค้นหาประวัติบทสนทนา") : dialog === "changes" ? tr("ไฟล์ที่เปลี่ยนและผลงาน") : dialog === "session-delete" ? tr("ลบ session นี้?") : dialog === "session"
+                  {dialog === "history" ? tr("ค้นหาประวัติบทสนทนา") : dialog === "changes" ? tr("ไฟล์ที่เปลี่ยนและผลงาน") : dialog === "session-delete" ? tr("ลบห้องนี้?") : dialog === "session"
                     ? tr("เปิดหลายห้อง")
                     : dialog === "settings"
                       ? tr("การตั้งค่า")
@@ -2141,7 +2140,7 @@ export function App() {
                 </h2>
                 <p>
                   {dialog === "session"
-                    ? tr("เลือกผู้ช่วยที่อยากคุยด้วย ใช้ค่ารุ่น AI เริ่มต้นได้ ห้องคุยแต่ละห้องแยกจากกัน")
+                    ? tr("กด + ที่ AI ที่อยากเปิด แต่ละห้องคุยแยกกัน และแสดงพร้อมกันในหน้าจอเดียว")
                     : dialog === "settings"
                       ? tr("เชื่อมต่อ AI เลือกรุ่นที่ใช้ และปรับการทำงานของแอป")
                       : dialog === "project"
@@ -2175,81 +2174,42 @@ export function App() {
             )}
             {dialog === "history" && <HistoryPanel workspaces={workspaces} sessions={sessions} onSelect={openHistoryEntry} />}
             {dialog === "changes" && workspace && <ChangesPanel workspaceId={workspace.id} sessions={sessions} onSelectSession={(id) => { unhideSession(id); setDialog(null); }} onPreview={() => { setDialog(null); setDockView("browser"); setPreview(true); }} />}
-            {dialog === "session-delete" && deleteSession && <><p className="confirm-description"><strong>{deleteSession.name}</strong><br />{tr("ประวัติแชตใน session นี้จะถูกลบด้วย (หากต้องการพักไว้ชั่วคราว กด “ซ่อนไว้ก่อน” เพื่อเปิดกลับมาใช้ทีหลังได้)")}</p><div className="dialog-footer"><button className="secondary" autoFocus onClick={closeDialog}>{tr("ยกเลิก")}</button><button className="secondary" disabled={busy} onClick={() => { hideSession(deleteSession.id); setDialog(null); }}><EyeOff size={15} /> {tr("ซ่อนไว้ก่อน (ไม่ลบ)")}</button><button className="danger-button" disabled={busy} onClick={() => { closeSession(deleteSession.id); setDialog(null); }}>{tr("ลบ session")}</button></div></>}
+            {dialog === "session-delete" && deleteSession && <><p className="confirm-description"><strong>{deleteSession.name}</strong><br />{tr("บทสนทนาในห้องนี้จะถูกลบถาวร เรียกคืนไม่ได้ ถ้าแค่ไม่อยากเห็นตอนนี้ ให้ปิดจากหน้าจอแทน")}</p><div className="dialog-footer"><button className="secondary" autoFocus onClick={closeDialog}>{tr("ยกเลิก")}</button>{!hiddenSessions.includes(deleteSession.id) && <button className="secondary" disabled={busy} onClick={() => { hideSession(deleteSession.id); setDialog(null); }}>{tr("ปิดจากหน้าจอแทน")}</button>}<button className="danger-button" disabled={busy} onClick={() => { closeSession(deleteSession.id); setDialog(null); }}>{tr("ลบห้องนี้")}</button></div></>}
             {dialog === "session" && (
               <>
                 {sessionProviders.some(c => !c.available && !c.id.startsWith("custom-")) && <p className="session-connect-hint">{tr("ไม่เห็น AI ที่ต้องการ?")} <button type="button" className="text-button" onClick={() => setDialog("setup")}>{tr("เชื่อมต่อ AI เพิ่ม")}</button></p>}
-                <LaunchPresets clis={clis} type={launchType} count={count} onChoose={setLaunchPlan} onError={showError} />
-                {launchPlan && <div className="launch-plan"><strong>{tr("ชุดที่จะเปิด:")} {launchPlan.map(seat => `${clis.find(c => c.id === seat.type)?.name || seat.type} ×${seat.count}`).join(" + ")}</strong><button className="text-button" onClick={() => setLaunchPlan(null)}>{tr("เลือกเอง")}</button></div>}
-                <div className="cli-options">
-                  {sessionProviders.filter(c => c.available || c.id === launchType).map((c) => {
-                    const active = sessions.filter(
-                      (s) => s.agentType === c.id && s.status === "running",
-                    ).length;
+                <div className="open-rooms" role="group" aria-label={tr("เลือก AI และจำนวนห้อง")}>
+                  {sessionProviders.filter(c => c.available || c.id === launchType && !launchPlan).map((c) => {
+                    const wanted = launchSeats.find(seat => seat.type === c.id)?.count || 0;
+                    const openNow = sessions.filter((s) => s.agentType === c.id && s.status === "running").length;
+                    const most = Math.max(0, Math.min(6, c.maxSessions - openNow));
                     return (
-                      <button
-                        className={`cli-option ${launchType === c.id ? "selected" : ""}`}
-                        key={c.id}
-                        onClick={() => {
-                          setLaunchType(c.id);
-                          setLaunchPlan(null);
-                          setCount(1);
-                        }}
-                      >
-                        <div className="agent-monogram">
-                          {c.id === "terminal" ? (
-                            <Terminal size={20} />
-                          ) : (
-                            roomName(c)[0]
-                          )}
+                      <div className={`cli-option ${wanted ? "selected" : ""}`} key={c.id}>
+                        <button type="button" className="cli-option-name" disabled={!c.available || (!wanted && (!most || launchTotal >= 12))} onClick={() => setLaunchCount(c.id, wanted ? 0 : 1)}>
+                          <ProviderBadge provider={c.id} compact />
+                          <span><strong>{roomName(c)}</strong>
+                            {(!c.available || openNow > 0 || !most) && <small>{!c.available ? tr("ยังไม่ได้เชื่อมต่อ") : !most ? tr`เปิดครบ ${c.maxSessions} ห้องแล้ว ลบห้องที่ไม่ใช้ก่อน` : tr`เปิดอยู่แล้ว ${openNow} ห้อง`}</small>}</span>
+                        </button>
+                        <div className="count-stepper">
+                          <button type="button" aria-label={tr`ลดห้อง ${roomName(c)}`} disabled={!wanted} onClick={() => setLaunchCount(c.id, wanted - 1)}><Minus size={14} /></button>
+                          <output aria-label={tr`จำนวนห้อง ${roomName(c)}`}>{wanted}</output>
+                          <button type="button" aria-label={tr`เพิ่มห้อง ${roomName(c)}`} disabled={!c.available || wanted >= most || launchTotal >= 12} onClick={() => setLaunchCount(c.id, wanted + 1)}><Plus size={14} /></button>
                         </div>
-                        <span>
-                          <strong>{roomName(c)}</strong>
-                          <small>
-                            {c.available
-                              ? c.id === "freebuff"
-                                ? tr`เปิดได้ 1 session · ใช้อยู่ ${active}`
-                                : tr`พร้อมใช้ · กำลังทำงาน ${active}`
-                              : tr("ยังไม่ได้เชื่อมต่อ")}
-                          </small>
-                        </span>
-                        {launchType === c.id ? (
-                          <Check size={17} />
-                        ) : (
-                          <span
-                            className={`status-dot ${c.available ? "" : "offline"}`}
-                          />
-                        )}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
+                <LaunchPresets clis={clis} seats={launchSeats} onChoose={chooseLaunch} onError={showError} />
                 {!launchPlan && launchCli?.available && launchType !== "terminal" && !isApiProvider(launchType) && <OutdatedNotice key={launchType} cliId={launchType} onError={showError} />}
                 {!launchPlan && (HEADLESS.includes(launchType) || isApiProvider(launchType)) && launchCli?.available && (
-                  <div className="session-model">
+                  <details className="settings-more session-model">
+                    <summary>{tr("เลือกรุ่น AI หรือบัญชีเอง (ไม่บังคับ)")}</summary>
                     <SeatPicker named={false} fixedProvider label={launchCli.name} clis={clis} ollamaModels={[]} seat={sessionSeat} onChange={setSessionSeat} />
-                    <small className="muted">{tr("ไม่แน่ใจว่าจะเลือกรุ่นไหน ใช้ค่าเริ่มต้นได้ แล้วค่อยเปลี่ยนทีหลัง")}</small>
-                  </div>
+                  </details>
                 )}
                 <div className="dialog-field-row">
-                  <label>
-                    {tr("จำนวนห้อง")}
-                    <select
-                      value={count}
-                      onChange={(e) => { setLaunchPlan(null); setCount(Number(e.target.value)); }}
-                    >
-                      {Array.from(
-                        { length: Math.min(6, launchCli?.maxSessions || 1) },
-                        (_, i) => (
-                          <option key={i} value={i + 1}>
-                            {i + 1}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
                   <div className="session-folder-field" role="group" aria-label={tr("โฟลเดอร์ทำงาน")}>
-                    <span>{tr("โฟลเดอร์ทำงาน")}</span>
+                    <span>{tr("ให้ AI ทำงานในโฟลเดอร์ไหน")}</span>
                     <div className="session-folder-choices">
                       <button
                         type="button"
@@ -2288,15 +2248,15 @@ export function App() {
                   </button>
                   <button
                     className="primary"
-                    disabled={busy || (launchPlan ? launchPlan.some(seat => !sessionProviders.find(c => c.id === seat.type)?.available) : !launchCli?.available)}
+                    disabled={busy || !launchTotal || (launchPlan ? launchPlan.some(seat => !sessionProviders.find(c => c.id === seat.type)?.available) : !launchCli?.available)}
                     onClick={spawn}
                   >
                     {busy ? (
                       <LoaderCircle size={15} className="spin" />
-                    ) : (
+                    ) : launchTotal > 0 && (
                       <Plus size={15} />
                     )}{" "}
-                    {tr`เปิด ${launchTotal} ห้อง`}
+                    {launchTotal ? tr`เปิด ${launchTotal} ห้อง` : tr("ยังไม่ได้เลือก AI")}
                   </button>
                 </div>
               </>
@@ -2338,22 +2298,18 @@ export function App() {
               >
                 <div className="dialog-fields">
                   <label>
-                    {tr("ชื่อโปรเจกต์")}
-                    <input
-                      autoFocus
-                      value={projectName}
-                      onChange={(e) => setProjectName(e.target.value)}
-                      placeholder={tr("เช่น เว็บไซต์ร้านของฉัน")}
-                      required
-                    />
-                  </label>
-                  <label>
                     {tr("โฟลเดอร์โปรเจกต์")}
                     <div className="input-action">
                       <input
                         aria-label={tr("โฟลเดอร์โปรเจกต์")}
                         value={projectPath}
-                        onChange={(e) => setProjectPath(e.target.value)}
+                        autoFocus={!editing}
+                        onChange={(e) => {
+                          const last = (value: string) => value.split(/[\\/]/).filter(Boolean).at(-1) || "";
+                          // The name follows the folder until the user writes their own.
+                          if (!editing && (!projectName || projectName === last(projectPath))) setProjectName(last(e.target.value));
+                          setProjectPath(e.target.value);
+                        }}
                         placeholder={window.superai?.platform === "darwin" ? "~/Projects/my-app" : "D:\\Projects\\my-app"}
                         required
                       />
@@ -2370,6 +2326,16 @@ export function App() {
                     </div>
                   </label>
                   <label>
+                    {tr("ชื่อโปรเจกต์")}
+                    <input
+                      autoFocus={!!editing}
+                      value={projectName}
+                      onChange={(e) => setProjectName(e.target.value)}
+                      placeholder={tr("เช่น เว็บไซต์ร้านของฉัน")}
+                      required
+                    />
+                  </label>
+                  <label>
                     {tr("คำแนะนำสำหรับ AI (ไม่บังคับ)")}
                     <textarea
                       rows={3}
@@ -2380,7 +2346,7 @@ export function App() {
                   </label>
                   {editing && (
                     <p className="muted">
-                      {tr("session ที่เปิดอยู่จะใช้โฟลเดอร์เดิมจนกว่าจะเปิด session ใหม่")}
+                      {tr("ห้องที่เปิดอยู่จะใช้โฟลเดอร์เดิมจนกว่าจะเปิดห้องใหม่")}
                     </p>
                   )}
                 </div>
@@ -2449,10 +2415,10 @@ export function App() {
                     {tr("ใช้กับ Claude Code, Codex และ Antigravity เฉพาะโฟลเดอร์ที่คุณเพิ่มเป็นโปรเจกต์ เทียบเท่ากับการกด “Yes, I trust this folder” เอง ปิดไว้ถ้าต้องการให้ CLI ถามก่อนทุกครั้ง")}
                   </p>
                   </section><section hidden={settingsTab !== "models"}><div className="settings-section-title">
-                    <h3>{tr("model และ effort เริ่มต้น")}</h3>
+                    <h3>{tr("รุ่น AI ที่ใช้เมื่อเปิดแชตใหม่")}</h3>
                   </div>
                   <p className="muted">
-                    {tr("ใช้เป็นค่าตั้งต้นทุกครั้งที่เลือก AI ในโหมด Agent, Chat และเปิดแท็บในโหมด Code (เปลี่ยนแยกแต่ละตัวได้ภายหลัง) · เว้นว่างเพื่อใช้ค่าที่ตั้งไว้ใน CLI · ค่าใช้จ่ายและโควตาขึ้นกับบัญชีของคุณ")}
+                    {tr("เว้นไว้ก็ได้ AI แต่ละตัวจะใช้รุ่นที่ตั้งไว้ในบัญชีของมันเอง เปลี่ยนเฉพาะห้องได้ใต้ช่องพิมพ์ รุ่นที่เก่งกว่ามักใช้โควตามากกว่า")}
                   </p>
                   <ProviderDefaults clis={clis} />
                   <div className="settings-section-title">
@@ -2492,7 +2458,7 @@ export function App() {
               <>
                 <p className="confirm-description">
                   {dialog === "delete"
-                    ? tr`ลบ “${workspaces.find((w) => w.id === editing)?.name}” จากรายการและปิด session ที่เกี่ยวข้อง ไฟล์ในโฟลเดอร์จะยังอยู่`
+                    ? tr`ลบ “${workspaces.find((w) => w.id === editing)?.name}” จากรายการและปิดห้องที่เกี่ยวข้อง ไฟล์ในโฟลเดอร์จะยังอยู่`
                     : tr("ล้างประวัติ Agent และ Chat ทั้งหมดของโปรเจกต์นี้ การล้างไม่ลบไฟล์โปรเจกต์")}
                 </p>
                 <div className="dialog-footer">
@@ -2539,6 +2505,7 @@ export function App() {
       />
       <UpdatePrompt state={update} onError={showError} onDetails={() => setDialog("update")} />
       <UsageConsent hidden={!!dialog || interactiveTourOpen} />
+      {roomMenu && menuRoom && <RoomMenu x={roomMenu.x} y={roomMenu.y} label={tr`ตัวเลือกของ ${menuRoom.name}`} actions={roomActions(menuRoom, roomMenu.list, roomMenu.extra)} onClose={closeRoomMenu} />}
     </div>
   );
 }

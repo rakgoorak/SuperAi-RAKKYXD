@@ -119,7 +119,7 @@ try {
   const target = page.getByLabel('เป้าหมายคำสั่ง', { exact: true });
   await target.selectOption('active');
   await page.locator('.session-tabs .session-tab').filter({ hasText: 'One' }).locator('button').first().click();
-  check(JSON.stringify(await target.locator('option').allTextContents().then(items => items.map(text => text.trim()))) === JSON.stringify(['ห้องนี้', 'ทุกห้อง']), 'composer offers exactly selected-session and all-session targets');
+  check(JSON.stringify(await target.locator('option').allTextContents().then(items => items.map(text => text.trim()))) === JSON.stringify(['ห้องนี้', `ทุกห้องที่เปิดอยู่ (${sessions.length})`]), 'composer offers exactly selected-session and all-session targets');
   const composer = page.getByLabel('คำสั่ง', { exact: true });
   const pane = page.locator('[data-session-id="ui-0"]');
   // A provider burst must preserve its final text and leave the composer usable.
@@ -400,10 +400,12 @@ try {
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="คำสั่ง"]').value === '');
   check(sent.length === 1 && sent[0].url === '/api/terminals/ui-1/chat', 'recommended draft sends only to the selected session after explicit Send');
   await target.selectOption('all');
-  check(sent.length === 1 && (await target.getAttribute('title')).includes('ทุก session ในโปรเจกต์นี้ (2)'), 'choosing broadcast updates the recipient hint without sending');
+  check(sent.length === 1 && (await target.getAttribute('title')).includes('ทุกห้องที่เปิดอยู่ (2)'), 'choosing broadcast updates the recipient hint without sending');
   await composer.fill('Broadcast fixture');
   await page.getByRole('button', { name: 'ส่งคำสั่ง (Enter)', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="คำสั่ง"]').value === '');
+  // The box empties before the rooms are written to one after the other.
+  for (let i = 0; i < 50 && sent.length < 3; i++) await page.waitForTimeout(50);
   check(sent.length === 3 && JSON.stringify(sent.slice(1).map(item => item.url).sort()) === JSON.stringify(['/api/terminals/ui-0/chat', '/api/terminals/ui-1/chat']) && sent.slice(1).every(item => item.text === 'Broadcast fixture'), 'all-session target sends once to each eligible session in the project');
   await target.selectOption('active');
   await page.locator('.session-tabs .session-tab').filter({ hasText: 'One' }).locator('button').first().click();

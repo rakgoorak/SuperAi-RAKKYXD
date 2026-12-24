@@ -126,6 +126,14 @@ export function ConversationInteractions({ sessionId, active, messages, revision
   const closeFinder = () => { setOpen(false); setQuery(''); onSearch(''); returnFocus.current?.focus({ preventScroll: true }); };
   const move = (delta: number) => { if (count) setIndex(current => (current + delta + count) % count); };
   useEffect(() => {
+    const find = (event: Event) => {
+      const { id, tool } = (event as CustomEvent<{ id: string; tool: string }>).detail;
+      if (id === sessionId && tool === 'find') { setOpen(true); requestAnimationFrame(() => input.current?.focus()); }
+    };
+    window.addEventListener('superai:room-tool', find);
+    return () => window.removeEventListener('superai:room-tool', find);
+  }, [sessionId]);
+  useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (!active) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {

@@ -99,8 +99,9 @@ export function ComposerLocation({ workspace, recipients, workspaces = [], onSel
   const branch = value?.git === 'ready' ? value.branch || (value.commit ? `Detached HEAD · ${value.commit}` : tr("อ่าน branch ไม่ได้")) : value?.git === 'none' ? tr("ไม่ได้ใช้ Git") : result?.key === endpoint ? tr("อ่าน Git ไม่ได้") : tr("กำลังอ่าน branch…");
   return <><div ref={root} className="composer-location" aria-label={tr("พื้นที่ทำงานของข้อความนี้")}>
     <button className="composer-folder" aria-label={tr("เลือกโฟลเดอร์ทำงาน")} aria-haspopup="dialog" aria-expanded={open === 'folder'} title={multiple ? paths.join('\n') : cwd} onClick={event => open ? close() : show('folder', event.currentTarget)}><Folder size={13} /><span>{multiple ? tr`หลายโฟลเดอร์ (${paths.length})` : cwd.split(/[\\/]/).filter(Boolean).pop() || tr("เลือกโฟลเดอร์")}</span><ChevronDown size={11} /></button>
-    {cwd && !multiple && <button className="composer-branch" aria-label={tr("เลือก Git branch")} aria-haspopup="dialog" aria-expanded={open === 'branches'} title={branch} onClick={event => open ? close() : show('branches', event.currentTarget)}><GitBranch size={13} /><span>{branch}</span><ChevronDown size={11} /></button>}
-    {multiple && <span className="composer-branch">{tr("ส่งตามโฟลเดอร์ของแต่ละ session")}</span>}
+    {/* A folder without Git has nothing to choose here; the folder menu still says so. */}
+    {cwd && !multiple && value?.git === 'ready' && <button className="composer-branch" aria-label={tr("เลือก Git branch")} aria-haspopup="dialog" aria-expanded={open === 'branches'} title={branch} onClick={event => open ? close() : show('branches', event.currentTarget)}><GitBranch size={13} /><span>{branch}</span><ChevronDown size={11} /></button>}
+    {multiple && <span className="composer-branch">{tr("ส่งตามโฟลเดอร์ของแต่ละห้อง")}</span>}
   </div>
   {open && createPortal(<div ref={popup} className="composer-context-popover" role="dialog" aria-label={open === 'folder' ? tr("เลือกโฟลเดอร์") : tr("เลือก branch")} style={position} onKeyDown={event => {
     if (event.key === 'Escape' && !switching) { event.stopPropagation(); close(true); }
@@ -116,7 +117,7 @@ export function ComposerLocation({ workspace, recipients, workspaces = [], onSel
         <button className="context-menu-choice" onClick={() => { close(); onOpenFolder?.(); }}><Plus size={15} /><span>{tr("เพิ่มหรือเปิดโฟลเดอร์…")}</span></button>
         {cwd && <small className="context-current-path">{tr("โฟลเดอร์ของข้อความนี้")}<br />{multiple ? paths.join('\n') : cwd}</small>}
         <div className="context-menu-divider" />
-        <button className="context-menu-choice" disabled={!endpoint} title={multiple ? tr("เลือก session เดียวก่อนสลับ branch") : branch} onClick={() => show('branches')}><GitBranch size={15} /><span>Branch</span><small>{multiple ? tr("หลายโฟลเดอร์") : branch}</small><ChevronRight size={14} /></button>
+        <button className="context-menu-choice" disabled={!endpoint} title={multiple ? tr("เลือกห้องเดียวก่อนสลับ branch") : branch} onClick={() => show('branches')}><GitBranch size={15} /><span>Branch</span><small>{multiple ? tr("หลายโฟลเดอร์") : branch}</small><ChevronRight size={14} /></button>
         <button className="context-menu-choice" disabled={!workspace} onClick={() => { close(); setWorktreesOpen(true); }}><GitFork size={15} /><span>{tr("จัดการ Worktree")}</span><ChevronRight size={14} /></button>
       </> : <>
         <input autoFocus aria-label={tr("ค้นหา branch")} placeholder={tr("ค้นหา branch…")} value={query} disabled={switching} onChange={event => setQuery(event.target.value)} />

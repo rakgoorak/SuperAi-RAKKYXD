@@ -52,6 +52,7 @@ try {
   await page.getByRole('button', { name: 'ปิดหน้าต่าง', exact: true }).click();
   await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
   await page.getByRole('button').filter({ hasText: 'Demo API · API' }).click();
+  await page.locator('.session-model > summary').click();
   await page.getByRole('combobox', { name: 'model ของDemo API · API', exact: true }).fill('demo-model');
   await page.screenshot({ path: path.join(output, 'new-api-session.png') });
   await page.getByRole('button', { name: 'เปิด 1 ห้อง', exact: true }).click();

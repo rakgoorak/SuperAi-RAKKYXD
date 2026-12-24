@@ -481,7 +481,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               </button>
             )}
             {chatCapable && !apiSession && (
-              <div className="pane-view-switch" role="group" aria-label={tr("มุมมอง session")}>
+              <div className="pane-view-switch" role="group" aria-label={tr("มุมมองห้อง")}>
                 <button aria-label={tr("มุมมองแชต")} aria-pressed={chatting} onClick={(event) => { event.stopPropagation(); setReading(false); if (!chatting) onSwitchView?.('chat'); }}
                   title={tr("คุยแบบแชต · ปิด TUI แล้วคุยต่อจากบทสนทนาเดิม")}>
                   <MessageSquare className="w-3 h-3" />

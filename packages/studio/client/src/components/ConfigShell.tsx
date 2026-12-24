@@ -5,8 +5,8 @@ import "../team-settings.css";
 import { tr } from '../i18n';
 
 /** A focused team editor; pending changes apply only after Save. */
-export function ConfigShell({ label, title, description, summary, disabled, onOpen, onSave, onCancel, children }: {
-  label: string; title: ReactNode; description: string; summary: string; disabled: boolean;
+export function ConfigShell({ label, action, title, description, summary, disabled, onOpen, onSave, onCancel, children }: {
+  label: string; /** The words on the button. */ action?: string; title: ReactNode; description: string; summary: string; disabled: boolean;
   onOpen: () => void; onSave: () => void; onCancel: () => void; children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [open, setOpen] = useState(false);
@@ -31,7 +31,7 @@ export function ConfigShell({ label, title, description, summary, disabled, onOp
   return <div className="team-config-entry">
     <span className="team-config-summary" title={summary}>{summary}</span>
     <button ref={trigger} className="team-config-trigger secondary" aria-label={label} aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => { onOpen(); setError(""); setOpen(true); }}><SlidersHorizontal size={14} /> {tr("ตั้งค่าทีม")}</button>
+      onClick={() => { onOpen(); setError(""); setOpen(true); }}><SlidersHorizontal size={14} /> {action || tr("ตั้งค่าทีม")}</button>
     {open && createPortal(<dialog ref={dialog} className="team-settings" aria-labelledby={heading} aria-describedby={descriptionId}
       onCancel={event => { event.preventDefault(); close(); }}>
       <header className="team-settings-header">

@@ -1,38 +1,49 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Maximize2, Pencil, Plus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Columns2, Maximize2, MoreHorizontal, Plus, Square, X } from 'lucide-react';
 // The terminal (xterm) loads only when a terminal is shown, keeping it out of the startup bundle.
 const TerminalPane = lazy(() => import('./TerminalPane').then((module) => ({ default: module.TerminalPane })));
 import { SessionEnded } from './SessionEnded';
 import type { Session } from '../api';
 import { paneView, type PaneView } from '../paneView';
 import { ProviderBadge } from './ProviderBadge';
+import { RoomDot } from './RoomState';
+import { roomState } from '../roomState';
+import type { RoomAction } from './RoomMenu';
 import { tr } from '../i18n';
 
 export type CanvasLayout = 'auto' | 'tabs' | 'stack' | 'split' | '3' | '4';
 export function canvasColumns(layout: CanvasLayout, count: number, width: number) {
   const requested = layout === 'auto' ? (count <= 4 ? Math.ceil(Math.sqrt(count)) : count <= 6 ? 3 : 4)
     : layout === 'split' ? 2 : layout === '3' ? 3 : layout === '4' ? 4 : 1;
-  return Math.max(1, Math.min(requested, count || 1, Math.floor(width / (layout === 'split' ? 450 : 180)) || 1));
+  // A chat narrower than this cannot be read, so a small window gets fewer columns than asked for.
+  const narrowest = layout === 'split' ? 450 : layout === 'auto' ? 320 : 240;
+  return Math.max(1, Math.min(requested, count || 1, Math.floor(width / narrowest) || 1));
 }
 function stored<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
 }
 interface Props {
   sessions: Session[]; workspaceId: string; selected: string; layout: CanvasLayout;
-  zoomed: boolean; active: boolean; busy: boolean;
+  zoomed: boolean; active: boolean;
   hiddenIds?: string[];
+  /** Rooms that finished while the user looked elsewhere. */
+  finished: Set<string>;
+  /** The room being dragged from the side bar. */
+  incoming: string;
   select: (id: string) => void; zoom: (id: string) => void;
-  hide?: (id: string) => void; unhide?: (id: string) => void; unhideAll?: () => void;
-  close: (id: string) => void; restart: (id: string) => void; add: (type?: string) => void; refresh: () => void;
+  /** Takes a room off the screen. It stays in the side bar with its conversation. */
+  hide: (id: string) => void;
+  /** Shows a room next to the one on screen. */
+  beside: (id: string, side: 'left' | 'right') => void;
+  /** Opens the room's menu at a point on screen. */
+  menu: (id: string, at: { x: number; y: number }, extra?: RoomAction[]) => void;
+  showOne: () => void; showSeveral: () => void; arrange: (layout: CanvasLayout) => void;
+  close: (id: string) => void; restart: (id: string) => void; newChat: () => void; refresh: () => void;
   switchView: (id: string, view: PaneView) => void;
   onError: (message: string) => void;
   rename: (id: string, name: string) => Promise<void>;
 }
-export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed, active, busy, hiddenIds = [], select, zoom, hide, unhide, unhideAll, close, restart, add, refresh, onError, switchView, rename }: Props) {
-  // Closing deletes the session for good (it is kept across restarts otherwise), so ask first.
-  const remove = (s: Session) => {
-    window.dispatchEvent(new CustomEvent("superai:delete-session", { detail: { id: s.id, name: names[s.id] || s.name } }));
-  };
+export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed, active, hiddenIds = [], finished, incoming, select, zoom, hide, beside, menu, showOne, showSeveral, arrange, close, restart, newChat, refresh, onError, switchView, rename }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [order, setOrder] = useState<string[]>(() => {
@@ -78,7 +89,6 @@ export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed,
     return (ai < 0 ? Infinity : ai) - (bi < 0 ? Infinity : bi);
   });
   const ordered = allOrdered.filter(s => !hiddenSet.has(s.id));
-  const hiddenList = allOrdered.filter(s => hiddenSet.has(s.id));
   const grid = layout !== 'tabs' && !zoomed;
   const columns = canvasColumns(layout, ordered.length, width);
   const rows = Math.ceil((ordered.length || 1) / columns);
@@ -102,6 +112,33 @@ export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed,
   useEffect(() => {
     if (grid && active && !hiddenSet.has(selected)) document.getElementById(`session-${selected}`)?.scrollIntoView({ block: 'nearest' });
   }, [grid, active, selected, hiddenIds]);
+  const title = (s: Session) => names[s.id] || s.name;
+  // A room opened next to another one takes the place the user chose.
+  const orderedIds = useRef<string[]>([]);
+  orderedIds.current = allOrdered.map(s => s.id);
+  useEffect(() => {
+    const place = (event: Event) => {
+      const { id, next, side } = (event as CustomEvent<{ id: string; next: string; side: 'left' | 'right' }>).detail;
+      const ids = orderedIds.current.filter(item => item !== id), at = ids.indexOf(next);
+      if (at < 0) return;
+      ids.splice(side === 'left' ? at : at + 1, 0, id);
+      setOrder(current => [...current.filter(item => !ids.includes(item)), ...ids]);
+    };
+    window.addEventListener('superai:place-room', place);
+    return () => window.removeEventListener('superai:place-room', place);
+  }, []);
+  // Ctrl+1 … Ctrl+9 jump between the rooms on screen.
+  const jump = useRef<(index: number) => void>(() => {});
+  jump.current = index => { const room = ordered[index]; if (room) select(room.id); };
+  useEffect(() => {
+    if (!active) return;
+    const keys = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !/^[1-9]$/.test(event.key) || document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      event.preventDefault(); jump.current(Number(event.key) - 1);
+    };
+    window.addEventListener('keydown', keys, true);
+    return () => window.removeEventListener('keydown', keys, true);
+  }, [active]);
   const reorder = (from: string, to: string) => {
     if (from === to) return;
     const ids = ordered.map(s => s.id), start = ids.indexOf(from), end = ids.indexOf(to);
@@ -141,44 +178,61 @@ export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed,
         }
       }} />;
   });
+  const renameForm = (s: Session, className: string) => <form className={className} onSubmit={event => { event.preventDefault(); void saveName(s.id); }}>
+    <input autoFocus aria-label={tr("ชื่อห้องใหม่")} maxLength={60} value={name} onFocus={event => event.target.select()} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && !renaming) { event.stopPropagation(); setEditing(''); } }} />
+    <button disabled={renaming || !name.trim()} type="submit">{tr("บันทึกชื่อ")}</button><button type="button" disabled={renaming} onClick={() => setEditing('')}>{tr("ยกเลิก")}</button>
+  </form>;
+  const openMenu = (event: React.MouseEvent, s: Session, extra?: RoomAction[]) => {
+    event.preventDefault();
+    const button = event.type === 'click' ? event.currentTarget.getBoundingClientRect() : null;
+    menu(s.id, button ? { x: button.left, y: button.bottom + 4 } : { x: event.clientX, y: event.clientY }, extra);
+  };
+  // Only what needs an answer is called out; who is working shows on the rooms themselves.
+  const waiting = sessions.filter(s => s.activity === 'waiting' && s.id !== selected);
+  // A tab dragged down onto the canvas opens next to the room on screen, like one dragged from the side bar.
+  const [tabDrag, setTabDrag] = useState('');
+  const [over, setOver] = useState('');
+  const guest = incoming || (tabDrag !== selected ? tabDrag : '');
+  const known = sessions.some(s => s.id === guest);
+  const dropping = active && !!guest && guest !== selected && !(grid && ordered.some(s => s.id === guest));
+  useEffect(() => { if (!dropping) setOver(''); }, [dropping]);
+  const dragStart = (event: React.DragEvent, s: Session) => {
+    dragging.current = s.id; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-superai-room', s.id);
+  };
+  const moves = (id: string, index: number): RoomAction[] => ordered.length < 2 ? [] : [
+    { label: tr("ย้ายไปก่อนหน้า"), icon: ArrowLeft, disabled: index <= 0, run: () => reorder(id, ordered[index - 1].id), line: true },
+    { label: tr("ย้ายไปถัดไป"), icon: ArrowRight, disabled: index >= ordered.length - 1, run: () => reorder(id, ordered[index + 1].id) },
+  ];
+  const dropOn = (event: React.DragEvent, target: string) => { event.preventDefault(); reorder(dragging.current, target); dragging.current = ''; };
   return <div className="session-canvas" ref={area}>
-    {!grid && (ordered.length > 1 || editing) && <div className="session-tabs">
-      {ordered.map(s => <div key={s.id} className={`session-tab ${s.id === selected ? 'active' : ''}`}>
-        <button onClick={() => select(s.id)}><ProviderBadge provider={s.agentType} compact />{names[s.id] || s.name}</button>
-        <button className="tab-rename" title={tr`เปลี่ยนชื่อ ${s.name}`} onClick={() => { setName(s.name); setEditing(s.id); }}><Pencil size={12} /></button>
-        {hide && <button title={tr`ซ่อน ${s.name} พับเก็บไว้ก่อน (ไม่ลบ)`} aria-label={tr`ซ่อน ${s.name}`} onClick={() => hide(s.id)}><EyeOff size={12} /></button>}
-        <button title={tr`ลบ ${s.name}`} disabled={busy} onClick={() => remove(s)}><X size={12} /></button>
-      </div>)}
-      <button className="icon-button" title={tr("เพิ่ม session")} onClick={() => add()}><Plus size={14} /></button>
-    </div>}
-    {!grid && editing && <form className="session-rename-inline" onSubmit={event => { event.preventDefault(); void saveName(editing); }}>
-      <input autoFocus aria-label={tr("ชื่อห้องใหม่")} maxLength={60} value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && !renaming) setEditing(''); }} />
-      <button disabled={renaming || !name.trim()} type="submit">{tr("บันทึกชื่อ")}</button><button type="button" disabled={renaming} onClick={() => setEditing('')}>{tr("ยกเลิก")}</button>
-    </form>}
+    <div className="room-bar">
+      {grid ? <strong className="room-bar-title">{tr`เปิดอยู่ ${ordered.length} ห้อง`}</strong> : <div className="session-tabs">
+        {ordered.map((s, index) => <div key={s.id} className={`session-tab ${s.id === selected ? 'active' : ''}`} draggable={editing !== s.id}
+          onDragStart={event => { dragStart(event, s); setTimeout(() => setTabDrag(s.id)); }} onDragEnd={() => { dragging.current = ''; setTabDrag(''); }}
+          onDragOver={event => event.preventDefault()} onDrop={event => dropOn(event, s.id)}
+          onContextMenu={event => openMenu(event, s)} onAuxClick={event => { if (event.button === 1) { event.preventDefault(); hide(s.id); } }}>
+          {editing === s.id ? renameForm(s, 'session-rename-inline') : <button className="tab-name" onClick={() => select(s.id)} title={`${title(s)}${index < 9 ? ` · Ctrl+${index + 1}` : ''}`}><ProviderBadge provider={s.agentType} compact /><span>{title(s)}</span><RoomDot state={roomState(s, finished.has(s.id))} /></button>}
+          <button className="tab-more" aria-haspopup="menu" title={tr`ตัวเลือกของ ${title(s)}`} aria-label={tr`ตัวเลือกของ ${title(s)}`} onClick={event => openMenu(event, s)}><MoreHorizontal size={14} /></button>
+          <button className="tab-close" title={tr`ปิด ${title(s)} จากหน้าจอ`} aria-label={tr`ปิด ${title(s)} จากหน้าจอ`} onClick={() => hide(s.id)}><X size={13} /></button>
+        </div>)}
+      </div>}
+      <button className="icon-button room-new" title={tr("แชตใหม่ในโปรเจกต์นี้")} aria-label={tr("แชตใหม่ในโปรเจกต์นี้")} onClick={newChat}><Plus size={15} /></button>
+      <div className="room-bar-side">
+        {waiting.length > 0 && <button className="room-bar-state waiting" title={tr("ไปที่ห้องที่รอคุณตอบ")} onClick={() => select(waiting[0].id)}><RoomDot state="waiting" /><span>{waiting.length === 1 ? title(waiting[0]) : tr`${waiting.length} ห้อง`}</span>{tr("รอคุณตอบ")}</button>}
+        {grid && ordered.length > 1 && <label className="room-arrange"><span>{tr("จัดเรียง")}</span>
+          <select aria-label={tr("จัดเรียงห้อง")} value={layout} onChange={event => arrange(event.target.value as CanvasLayout)}>
+            <option value="auto">{tr("พอดีจอ")}</option><option value="split">{tr("2 คอลัมน์ เลื่อนลงดู")}</option><option value="stack">{tr("เรียงลงมา เลื่อนลงดู")}</option><option value="3">{tr("3 คอลัมน์")}</option><option value="4">{tr("4 คอลัมน์")}</option>
+          </select></label>}
+        {sessions.length > 1 && <div className="room-view-switch" role="group" aria-label={tr("ดูทีละห้องหรือหลายห้อง")}>
+          <button type="button" aria-pressed={!grid} title={tr("ดูทีละห้องเต็มพื้นที่")} onClick={showOne}><Square size={13} /><span>{tr("ทีละห้อง")}</span></button>
+          <button type="button" aria-pressed={grid} title={tr("ดูหลายห้องพร้อมกันในหน้าจอเดียว")} onClick={showSeveral}><Columns2 size={13} /><span>{tr("หลายห้อง")}</span></button>
+        </div>}
+      </div>
+    </div>
     <div className={`tile-surface ${fitted ? 'fitted' : ''}`}>
-      {ordered.length === 0 && hiddenList.length > 0 && (
-        <div className="hidden-sessions-empty">
-          <div className="hidden-sessions-empty-icon"><EyeOff size={24} /></div>
-          <h3>{tr`ซ่อนไว้ ${hiddenList.length} ห้อง`}</h3>
-          <p>{tr("ทุก session ยังทำงานและเก็บประวัติแชตไว้ครบ คลิกเลือกเพื่อเปิดกลับมาแสดงบนหน้าจอได้ทันที")}</p>
-          <div className="hidden-sessions-empty-list">
-            {hiddenList.map(s => (
-              <button key={s.id} type="button" className="secondary" onClick={() => unhide?.(s.id)}>
-                <Eye size={14} />
-                <span>{names[s.id] || s.name}</span>
-              </button>
-            ))}
-            {hiddenList.length > 1 && unhideAll && (
-              <button type="button" className="primary" onClick={unhideAll}>
-                <Eye size={14} /> {tr("แสดงทั้งหมด (")}{hiddenList.length})
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      <div className={`terminal-layout ${ordered.length === 0 ? 'not-visible' : ''} ${grid ? `grid ${layout} ${fitted ? 'fitted-grid' : ''}` : ''}`}
+      <div className={`terminal-layout ${grid ? `grid ${layout} ${fitted ? 'fitted-grid' : ''}` : ''}`}
         style={grid && ordered.length > 0 ? { gridTemplateColumns: cols.map(v => `minmax(0,${v}fr)`).join(' '),
-          ...(fitted ? { gridTemplateRows: rowSizes.map(v => `minmax(176px,${v}fr)`).join(' ') } : {}) } : undefined}>
+          ...(fitted ? { gridTemplateRows: rowSizes.map(v => `minmax(200px,${v}fr)`).join(' ') } : {}) } : undefined}>
         {allOrdered.map((s) => {
           const isHidden = hiddenSet.has(s.id);
           const visibleIndex = isHidden ? -1 : ordered.findIndex(v => v.id === s.id);
@@ -186,34 +240,34 @@ export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed,
           return <div key={s.id} id={`session-${s.id}`} data-session-id={s.id}
             className={`terminal-cell ${!cellVisible ? 'not-visible' : ''} ${selected === s.id ? 'focused' : ''}`}
             style={!isHidden && fitted && visibleIndex === ordered.length - 1 && ordered.length % columns ? { gridColumn: `span ${columns - visibleIndex % columns}` } : undefined}
-            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); reorder(dragging.current, s.id); dragging.current = ''; }}>
+           
+            onDragOver={e => e.preventDefault()} onDrop={e => dropOn(e, s.id)}>
             {grid && <div className="terminal-cell-heading" draggable={editing !== s.id}
-              onDragStart={e => { dragging.current = s.id; e.dataTransfer.setData('text/plain', s.id); }}
-              onDragEnd={() => { dragging.current = ''; }} onDoubleClick={() => zoom(s.id)}>
-              {editing === s.id ? <form className="pane-rename" onSubmit={e => { e.preventDefault(); void saveName(s.id); }}>
-                <input autoFocus aria-label={tr("ชื่อ session")} value={name} maxLength={60} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setEditing(''); }} />
-                <button type="submit" disabled={renaming || !name.trim()}>{tr("บันทึก")}</button><button type="button" disabled={renaming} onClick={() => setEditing('')}>{tr("ยกเลิก")}</button>
-              </form> : <button className="pane-title" onClick={() => select(s.id)} title={`${names[s.id] || s.name} · ${s.agentType} · ${s.cwd}`}>
-                <span className={`status-dot ${s.status === 'running' ? '' : s.status === 'error' ? 'bad' : 'offline'}`} />
-                <ProviderBadge provider={s.agentType} compact /><strong>{names[s.id] || s.name}</strong>
+              onDragStart={e => dragStart(e, s)} onDragEnd={() => { dragging.current = ''; }} onDoubleClick={() => zoom(s.id)}
+              onContextMenu={e => openMenu(e, s, moves(s.id, visibleIndex))}>
+              {editing === s.id ? renameForm(s, 'pane-rename') : <button className="pane-title" onClick={() => select(s.id)} title={`${title(s)}${visibleIndex < 9 ? ` · Ctrl+${visibleIndex + 1}` : ''}`}>
+                <ProviderBadge provider={s.agentType} compact /><strong>{title(s)}</strong><RoomDot state={roomState(s, finished.has(s.id))} />
               </button>}
               <div className="pane-actions">
-                <button className="icon-button secondary-pane-action" title={tr`เปลี่ยนชื่อ ${s.name}`} onClick={() => { setName(names[s.id] || s.name); setEditing(s.id); }}><Pencil size={11} /></button>
-                <button className="icon-button secondary-pane-action" title={tr`ย้าย ${s.name} ก่อนหน้า`} disabled={visibleIndex <= 0} onClick={() => visibleIndex > 0 && reorder(s.id, ordered[visibleIndex - 1].id)}><ArrowLeft size={11} /></button>
-                <button className="icon-button secondary-pane-action" title={tr`ย้าย ${s.name} ถัดไป`} disabled={visibleIndex < 0 || visibleIndex === ordered.length - 1} onClick={() => visibleIndex >= 0 && visibleIndex < ordered.length - 1 && reorder(s.id, ordered[visibleIndex + 1].id)}><ArrowRight size={11} /></button>
-                <button className="icon-button" title={tr`เพิ่ม session แบบ ${s.name}`} onClick={() => add(s.agentType)}><Plus size={13} /></button>
-                {hide && <button className="icon-button" title={tr`ซ่อน ${s.name} พับเก็บไว้ก่อน (ไม่ลบ)`} aria-label={tr`ซ่อน ${s.name}`} onClick={() => hide(s.id)}><EyeOff size={12} /></button>}
-                <button className="icon-button" title={tr`ขยาย ${s.name}`} onClick={() => zoom(s.id)}><Maximize2 size={12} /></button>
-                <button className="icon-button" title={tr`ลบ ${s.name}`} disabled={busy} onClick={() => remove(s)}><X size={12} /></button>
+                <button className="icon-button" title={tr`ขยาย ${title(s)}`} aria-label={tr`ขยาย ${title(s)}`} onClick={() => zoom(s.id)}><Maximize2 size={13} /></button>
+                <button className="icon-button" aria-haspopup="menu" title={tr`ตัวเลือกของ ${title(s)}`} aria-label={tr`ตัวเลือกของ ${title(s)}`} onClick={e => openMenu(e, s, moves(s.id, visibleIndex))}><MoreHorizontal size={15} /></button>
+                <button className="icon-button" title={tr`ปิด ${title(s)} จากหน้าจอ`} aria-label={tr`ปิด ${title(s)} จากหน้าจอ`} onClick={() => hide(s.id)}><X size={14} /></button>
               </div>
             </div>}
-            {(s.status === 'exited' || s.status === 'error') && paneView(s) !== 'chat' && <SessionEnded key={`${s.id}-${s.createdAt}`} session={{ ...s, name: names[s.id] || s.name }} onRestart={restart} onClose={close} />}
-            <Suspense fallback={null}><TerminalPane key={`${s.id}-${s.createdAt}`} tab={{ id: s.id, sessionId: s.id, authOnly: s.authOnly, name: names[s.id] || s.name, type: s.agentType, status: s.status === 'stopping' ? 'exited' : s.status, view: paneView(s) }}
+            {(s.status === 'exited' || s.status === 'error') && paneView(s) !== 'chat' && <SessionEnded key={`${s.id}-${s.createdAt}`} session={{ ...s, name: title(s) }} onRestart={restart} onClose={close} />}
+            <Suspense fallback={null}><TerminalPane key={`${s.id}-${s.createdAt}`} tab={{ id: s.id, sessionId: s.id, authOnly: s.authOnly, name: title(s), type: s.agentType, status: s.status === 'stopping' ? 'exited' : s.status, view: paneView(s) }}
               visible={active && cellVisible} focused={active && cellVisible && s.id === selected} showHeader={false}
               onFocus={() => select(s.id)} onClose={() => close(s.id)} onExit={refresh} registerSender={() => {}} onSwitchView={view => switchView(s.id, view)} /></Suspense>
           </div>;
         })}
       </div>
+      {dropping && <div className="room-drop">
+        {(grid || !known ? ['right'] as const : ['left', 'right'] as const).map(side => <div key={side} className={`room-drop-zone ${over === side ? 'over' : ''}`}
+          onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; if (over !== side) setOver(side); }} onDragLeave={() => setOver('')}
+          onDrop={event => { event.preventDefault(); dragging.current = ''; setTabDrag(''); beside(guest, side); }}>
+          <span>{!known ? tr("ห้องนี้อยู่อีกโปรเจกต์ · วางเพื่อสลับไปเปิด") : grid ? tr("วางเพื่อเปิดในหน้าจอนี้") : side === 'left' ? tr("เปิดไว้ด้านซ้าย") : tr("เปิดไว้ด้านขวา")}</span>
+        </div>)}
+      </div>}
       {fitted && <div className="pane-splitters">{separator('x', cols)}{separator('y', rowSizes)}</div>}
     </div>
   </div>;

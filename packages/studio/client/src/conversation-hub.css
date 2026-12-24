@@ -12,8 +12,6 @@
 #root .sidebar-session { gap: 8px; }
 #root .breadcrumb { min-width: 0; }
 #root .breadcrumb .conversation-title { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#root .canvas-heading.canvas-heading-quiet { display: none; }
-#root .code-mode:has(.terminal-cell:only-child .chat-view) .canvas-heading:not(.canvas-heading-quiet) { display: flex; }
 #root .welcome-providers button[aria-pressed="true"] { border-color: var(--focus); background: var(--selected); }
 #root .workspace-welcome { max-width: 780px; margin: auto; }
 #root .quick-chat-controls, #root .terminal-provider-context { grid-column: 1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px; padding: 2px 8px 10px 12px; }

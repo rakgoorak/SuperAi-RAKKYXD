@@ -139,6 +139,7 @@ export class TerminalSessionManager {
     const handleData = (chunk: Buffer | string) => {
       const text = chunk.toString();
       session.lastOutputAt = Date.now();
+      if (session.lastOutputAt - (session.lastInputAt || 0) > 400) session.lastAnswerAt = session.lastOutputAt;
       const visible = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
       if (!session.selfUpdated && SELF_UPDATE.test(visible)) session.selfUpdated = true;
       if (!session.updateFailed && UPDATE_FAILED.test(visible)) session.updateFailed = true;
@@ -394,6 +395,12 @@ export class TerminalSessionManager {
       .map((s) => s.name);
   }
 
+  /** The CLI in this terminal is printing an answer (not just echoing what is typed). */
+  public isAnswering(id: string, withinMs = 3000): boolean {
+    const s = this.sessions.get(id);
+    return !!s && s.status === "running" && s.agentType !== "terminal" && !s.restart?.authOnly && Date.now() - (s.lastAnswerAt || 0) < withinMs;
+  }
+
   public getSession(id: string): TerminalSession | undefined {
     return this.sessions.get(id);
   }
@@ -443,6 +450,7 @@ export class TerminalSessionManager {
   public writeInput(id: string, data: string): boolean {
     const session = this.sessions.get(id);
     if (!session || session.status !== "running") return false;
+    session.lastInputAt = Date.now();
     try {
       if (session.ptyProcess) {
         session.ptyProcess.write(data);

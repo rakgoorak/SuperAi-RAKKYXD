@@ -54,8 +54,6 @@
 #root .canvas-heading { min-height: 38px; padding: 6px 24px; border-bottom: 0; }
 #root .canvas-heading h1, #root .team-config-summary { color: var(--dim); font-size: 12px; font-weight: 400; }
 #root .count-badge, #root .run-state, #root .chip { background: transparent; border-color: transparent; color: var(--dim); }
-#root .layout-switch { border: 0; background: transparent; }
-#root .layout-switch .icon-button, #root .column-select { border: 0; background: transparent; }
 #root .session-tabs { background: transparent; border-bottom-color: var(--border); padding-bottom: 4px; }
 #root .session-tab { border: 0; background: transparent; }
 #root .session-tab.active { background: var(--raised); box-shadow: none; }

@@ -2,6 +2,9 @@
 
 - **Connect an AI with one button:** Press Connect next to Claude, ChatGPT, Antigravity or OpenCode. The app installs what is missing, opens the sign-in page and continues by itself when you are signed in. You no longer need to choose a folder first. The same list is in Settings > Connect AI.
 - **A new look that is easier to use:** The whole app now uses the colours of the logo. The next step is always the green button, other buttons have a clear edge, and the buttons in the top bar show their names. "New chat" is at the top left, and "Terminal" mode is now called "Chat".
+- **Several chats at once, made simple:** Choose "One at a time" or "Side by side" above the chats. To put two chats next to each other, drag one from the side bar onto the screen, or right-click it. The chat you are writing to has a green frame, and the message box shows its name.
+- **X no longer deletes a chat:** It only closes the chat from view. The chat stays in the side bar, and one click opens it again. To delete a chat, use its "…" menu.
+- **See what every chat is doing:** A mark after the name shows when the AI is working, when it waits for your answer, and when it finished while you were in another chat.
 - **The app opens about twice as fast** after an install, an update or a restart of the computer.
 - **Your sign-in is safer:** When the app cannot check an account, it asks before it starts a new sign-in, because that replaces the account you already use.
 - **Fixed repeated downloads:** Earlier versions could download the same 16 MB interface file at every start and every hour. It is now installed once.
@@ -10,6 +13,9 @@
 
 - **เชื่อมต่อ AI ด้วยปุ่มเดียว:** กด "เชื่อมต่อ" ข้าง Claude, ChatGPT, Antigravity หรือ OpenCode แอปจะติดตั้งสิ่งที่ขาด เปิดหน้าเข้าสู่ระบบ แล้วไปต่อเองเมื่อเข้าสู่ระบบเสร็จ ไม่ต้องเลือกโฟลเดอร์ก่อนอีกแล้ว เปิดรายการนี้ได้ที่ การตั้งค่า > เชื่อมต่อ AI
 - **หน้าตาใหม่ ใช้ง่ายขึ้น:** ทั้งแอปใช้สีจากโลโก้ ขั้นต่อไปที่ควรกดเป็นปุ่มสีเขียวเสมอ ปุ่มอื่นมีกรอบเห็นชัด และปุ่มบนแถบหัวมีชื่อกำกับ ปุ่ม "แชตใหม่" อยู่มุมซ้ายบน ส่วนโหมด "Terminal" เปลี่ยนชื่อเป็น "แชต"
+- **เปิดหลายห้องพร้อมกันได้ง่ายขึ้น:** เลือก "ทีละห้อง" หรือ "หลายห้อง" ได้ที่แถบเหนือแชต ถ้าอยากวางสองห้องข้างกัน ให้ลากห้องจากแถบซ้ายมาวางบนหน้าจอ หรือคลิกขวาที่ชื่อห้อง ห้องที่กำลังพิมพ์ถึงมีกรอบสีเขียว และช่องพิมพ์จะบอกชื่อห้องนั้น
+- **ปุ่ม X ไม่ลบห้องแล้ว:** แค่ปิดจากหน้าจอ ห้องยังอยู่ในแถบซ้าย คลิกครั้งเดียวก็เปิดกลับมา ถ้าต้องการลบจริงให้ใช้เมนู "…" ของห้อง
+- **เห็นว่าแต่ละห้องทำอะไรอยู่:** เครื่องหมายหลังชื่อห้องบอกว่า AI กำลังทำงาน รอคุณตอบ หรือทำเสร็จแล้วระหว่างที่คุณดูห้องอื่น
 - **เปิดแอปเร็วขึ้นประมาณ 2 เท่า** หลังติดตั้ง หลังอัปเดต หรือหลังเปิดเครื่องใหม่
 - **บัญชีที่เข้าสู่ระบบไว้ปลอดภัยขึ้น:** ถ้าแอปเช็กบัญชีไม่ได้ จะถามก่อนเริ่มเข้าสู่ระบบใหม่ เพราะการเข้าสู่ระบบใหม่จะแทนที่บัญชีเดิม
 - **แก้การดาวน์โหลดซ้ำ:** รุ่นก่อนอาจดาวน์โหลดไฟล์หน้าจอ 16 MB ซ้ำทุกครั้งที่เปิดแอปและทุกชั่วโมง ตอนนี้ติดตั้งครั้งเดียวจบ

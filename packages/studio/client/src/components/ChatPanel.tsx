@@ -36,7 +36,7 @@ export function ChatConfigEditor({ workspaceId, clis, ollamaModels, disabled, on
   const { config, saved, edit: setConfig } = team;
   const edit = (index: number, seat: Seat) => setConfig((c) => ({ ...c, panel: c.panel.map((s, i) => (i === index ? seat : s)) }));
   return (
-    <ConfigShell label={tr("ตั้งค่าทีม Chat")} title={<><MessagesSquare size={19} /> {tr("ทีม Chat")}</>}
+    <ConfigShell label={tr("ตั้งค่าทีม Chat")} action={tr("เลือก AI")} title={<><MessagesSquare size={19} /> {tr("ทีม Chat")}</>}
       description={tr("เลือก AI ที่ร่วมตอบคำถามเดียวกัน และกำหนดว่าจะให้ใครสรุปผล")}
       summary={`${saved.panel.length} AI · ${saved.summarizer ? tr("มีผู้สรุป") : tr("แยกคำตอบ")}`}
       disabled={disabled} onOpen={team.begin} onSave={team.save} onCancel={team.cancel}>

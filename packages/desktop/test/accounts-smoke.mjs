@@ -71,11 +71,12 @@ try {
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(900, 700); });
   await page.screenshot({ path: path.join(output, 'accounts-compact.png') });
   assert.equal(await page.locator('.accounts-panel').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
-  await page.getByRole('button', { name: 'Model และ Effort', exact: true }).click();
+  await page.getByRole('button', { name: 'รุ่น AI', exact: true }).click();
   assert.equal(await page.locator('.provider-defaults .account-picker').count(), 0);
   await page.getByRole('button', { name: 'เสร็จแล้ว', exact: true }).click();
   await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
-  await page.locator('.cli-option').filter({ hasText: 'Codex' }).click();
+  await page.locator('.cli-option-name').filter({ hasText: 'Codex' }).click();
+  await page.locator('.session-model > summary').click();
   // One account: nothing to choose, so no picker.
   assert.equal(await page.locator('.session-model .account-picker').count(), 0);
   await page.screenshot({ path: path.join(output, 'accounts-session-picker.png') });

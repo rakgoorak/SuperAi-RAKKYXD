@@ -177,6 +177,12 @@ export class StudioServer {
     return this.views.get(id) || "terminal";
   }
 
+  /** What a room is doing right now, so the room list can show it. */
+  private activityOf(id: string): "working" | "waiting" | undefined {
+    if (this.viewOf(id) === "chat") return this.chats.activityOf(id);
+    return this.terminalManager.isAnswering(id) ? "working" : undefined;
+  }
+
   /** Write the session list (chat sessions resume their chat's conversation). */
   private saveSessions() {
     if (!this.sessionsLoaded) return;
@@ -993,7 +999,7 @@ export class StudioServer {
                   : "completed",
           });
       }
-      res.json(this.terminalManager.listSessions().map((s) => ({ ...s, view: this.viewOf(s.id) })));
+      res.json(this.terminalManager.listSessions().map((s) => ({ ...s, view: this.viewOf(s.id), activity: this.activityOf(s.id) })));
     };
     this.app.get("/api/terminals", listTerminalsHandler);
     this.app.get("/api/sessions", listTerminalsHandler);

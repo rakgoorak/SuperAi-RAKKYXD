@@ -108,12 +108,10 @@ try {
   auditReport.push({ dialog: 'session', viewport: '1280x800', metrics: sessionMetrics });
 
   // Test ModelCombo inside Session dialog (if headless CLI available or SeatPicker)
-  // Check preset details in session dialog
-  const createPresetDetails = page.locator('details:has-text("สร้างชุด CLI ของคุณ")');
-  if (await createPresetDetails.count()) {
-    await createPresetDetails.locator('summary').click();
-    await page.screenshot({ path: path.join(outputDir, '04-session-dialog-presets-expanded.png') });
-  }
+  // Two rooms chosen: the set can be saved for next time
+  await sessionDialog.getByRole('button', { name: 'เพิ่มห้อง Terminal', exact: true }).click({ clickCount: 2 });
+  await sessionDialog.getByRole('button', { name: 'บันทึกชุดนี้ไว้ใช้อีก', exact: true }).click();
+  await page.screenshot({ path: path.join(outputDir, '04-session-dialog-save-set.png') });
 
   // Check narrow screen session dialog
   await resize(800, 600);
@@ -134,7 +132,7 @@ try {
   auditReport.push({ dialog: 'settings-tools', metrics: await measureElement('.dialog') });
 
   // Tab: models
-  await page.getByRole('button', { name: 'Model และ Effort' }).click();
+  await page.getByRole('button', { name: 'รุ่น AI', exact: true }).click();
   await page.waitForTimeout(200);
   await page.screenshot({ path: path.join(outputDir, '07-settings-models.png') });
   auditReport.push({ dialog: 'settings-models', metrics: await measureElement('.dialog') });

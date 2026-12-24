@@ -174,7 +174,7 @@ export function ResponseActions({
       onHandoff(targetSessionId, prompt);
     }
 
-    const label = targetLabel || tr("session อื่น");
+    const label = targetLabel || tr("ห้องอื่น");
     setHandoffDone(true);
     setHandoffStatus(tr`ส่งต่อไป ${label} แล้ว`);
     setHandoffOpen(false);
@@ -224,7 +224,7 @@ export function ResponseActions({
               title={
                 handoffDone
                   ? tr("ส่งต่องานแล้ว")
-                  : tr("ส่งต่องาน (Handoff) ไปยัง AI หรือ session อื่น")
+                  : tr("ส่งต่องาน (Handoff) ไปยัง AI หรือห้องอื่น")
               }
               aria-expanded={handoffOpen}
               disabled={disabled}
@@ -236,7 +236,7 @@ export function ResponseActions({
               <div className="response-handoff-menu" role="menu">
                 <div className="handoff-title">{tr("ส่งต่องานไปยัง")}</div>
                 {loadingSessions && (
-                  <div className="handoff-loading">{tr("กำลังโหลด session…")}</div>
+                  <div className="handoff-loading">{tr("กำลังโหลดห้อง…")}</div>
                 )}
                 {filteredTargets.length > 0 ? (
                   filteredTargets.map((s) => (
@@ -254,7 +254,7 @@ export function ResponseActions({
                   ))
                 ) : (
                   <>
-                    <div className="handoff-empty">{tr("ยังไม่มี session อื่นในโปรเจกต์")}</div>
+                    <div className="handoff-empty">{tr("ยังไม่มีห้องอื่นในโปรเจกต์")}</div>
                     {quickAgents.map((qa) => (
                       <button
                         key={qa.agentType}

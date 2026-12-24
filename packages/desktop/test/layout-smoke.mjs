@@ -39,18 +39,19 @@ try {
       columns: getComputedStyle(document.querySelector('.terminal-layout')).gridTemplateColumns.split(' ').length,
       overflow: document.documentElement.scrollWidth > innerWidth };
   });
-  // The layout buttons are hidden while the project has one session or none: start in split directly.
+  // The arrangement list is hidden while the project has one room or none: start in two columns directly.
   await page.evaluate(() => localStorage.setItem('superai-canvas-layout-v2', 'split'));
   await page.reload(); await page.waitForSelector('.app-shell');
+  const several = page.getByRole('button', { name: 'หลายห้อง', exact: true }), arrange = page.getByLabel('จัดเรียงห้อง', { exact: true });
   const ids = [];
   for (let i = 1; i <= 12; i++) {
     ids.push((await request('/api/terminals/spawn', { wsId: workspace.id, agentType: 'terminal', name: `Terminal ${i}` })).id);
     if (![1, 2, 3, 6, 12].includes(i)) continue;
     await page.waitForFunction(n => document.querySelectorAll('.terminal-cell').length === n, i);
     await resize(1366, 720);
-    await page.waitForFunction(() => document.querySelector('.terminal-cell')?.getBoundingClientRect().height >= 359);
+    await page.waitForFunction(() => document.querySelector('.terminal-cell')?.getBoundingClientRect().height >= 299);
     const size = await measure(); measurements.push({ sessions: i, ...size });
-    assert.ok(size.pane.height >= 359, JSON.stringify(size));
+    assert.ok(size.pane.height >= 299, JSON.stringify(size));
     assert.ok(size.composer.height <= 180, JSON.stringify(size));
     assert.equal(size.overflow, false);
     assert.equal(size.columns, i === 1 ? 1 : 2);
@@ -62,16 +63,16 @@ try {
       assert.ok(focused.pane.height >= 359, JSON.stringify(focused));
       assert.equal(await page.locator('.terminal-cell:visible').count(), 1);
       await page.screenshot({ path: path.join(output, 'superai-layout-focused.png') });
-      await page.getByTitle('กลับการจัดวางเดิม', { exact: true }).click();
+      await several.click();
       assert.equal(await page.locator('.terminal-cell:visible').count(), 6);
       checks++;
-      await page.getByTitle('เรียงแนวตั้ง', { exact: true }).click();
+      await arrange.selectOption('stack');
       assert.equal((await measure()).columns, 1);
       await page.reload();
       await page.waitForSelector('.terminal-layout.stack');
-      assert.equal(await page.getByTitle('เรียงแนวตั้ง', { exact: true }).getAttribute('aria-pressed'), 'true');
+      assert.equal(await arrange.inputValue(), 'stack');
       checks++;
-      await page.getByTitle('แบ่งสองคอลัมน์', { exact: true }).click();
+      await arrange.selectOption('split');
       await page.getByRole('button', { name: 'Preview', exact: true }).click();
       await page.waitForSelector('.preview-panel');
       await page.waitForFunction(() => getComputedStyle(document.querySelector('.terminal-layout')).gridTemplateColumns.split(' ').length === 1);

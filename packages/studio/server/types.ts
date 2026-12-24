@@ -40,6 +40,10 @@ export interface TerminalSession {
   restart?: SpawnSessionOptions;
   /** When the process last printed anything (a CLI still answering is not interrupted by an update). */
   lastOutputAt?: number;
+  /** When the user (or the app) last typed into it: what is printed right after is mostly the echo. */
+  lastInputAt?: number;
+  /** When it last printed something that was not an echo. */
+  lastAnswerAt?: number;
   /** Claude Code conversation id given with --session-id (or the one resumed). */
   cliSessionId?: string;
   /** The `resume` this tab was opened with. */

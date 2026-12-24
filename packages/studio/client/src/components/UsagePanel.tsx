@@ -69,9 +69,9 @@ export function UsageButton({ open, onOpenChange: setOpen }: { open: boolean; on
 
   return (
     <div className="usage" ref={root}>
-        <button className={`toolbar-button ${open ? "selected" : ""}`} aria-label="Usage" aria-expanded={open} aria-haspopup="dialog" title={tr("โควตาการใช้งานของแต่ละผู้ให้บริการ")} onClick={() => setOpen(!open)}>
+        <button className={`toolbar-button ${open ? "selected" : ""}`} aria-label={tr("โควตา")} aria-expanded={open} aria-haspopup="dialog" title={tr("โควตาการใช้งานของแต่ละผู้ให้บริการ")} onClick={() => setOpen(!open)}>
         <Gauge size={14} />
-        <span>Usage</span>
+        <span>{tr("โควตา")}</span>
       </button>
       {open && (
         <section className="usage-popover" role="dialog" aria-label={tr("โควตาการใช้งาน")}>

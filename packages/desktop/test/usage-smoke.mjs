@@ -45,7 +45,7 @@ try {
     return route.fulfill({ json });
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: 'Usage', exact: true }).click();
+  await page.getByRole('button', { name: 'โควตา', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'โควตาการใช้งาน', exact: true });
   await panel.locator('.usage-row').nth(5).waitFor();
   const cards = panel.locator('.usage-card');

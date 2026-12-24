@@ -81,3 +81,9 @@
 #root .team-config-trigger.secondary { min-height: 30px; padding: 4px 11px; font-size: 12px; }
 #root .session-connect-hint { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; font-size: 13px; color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { #root *, #root *::before { transition-duration: .01ms !important; } }
+
+/* A row of choices where one is on. */
+#root .segmented-control { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+#root .segmented-control button { min-height: 30px; padding: 0 11px; border-radius: 7px; font-size: 12px; font-weight: 400; color: var(--dim); white-space: nowrap; }
+#root .segmented-control button:hover { color: var(--text); }
+#root .segmented-control button.active { background: var(--selected); color: var(--text); }

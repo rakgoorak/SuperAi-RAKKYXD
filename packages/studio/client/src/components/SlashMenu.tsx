@@ -80,7 +80,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu({
       text: `/${skill.name} `,
       skillId: skill.id,
     })),
-    ...(sessionId ? [{ id: 'command-login', label: 'login', description: tr("เปิดขั้นตอนเข้าสู่ระบบของ session นี้"), text: '/login ' }] : []),
+    ...(sessionId ? [{ id: 'command-login', label: 'login', description: tr("เปิดขั้นตอนเข้าสู่ระบบของห้องนี้"), text: '/login ' }] : []),
     { id: 'command-skills', label: 'skills', description: tr("เปิดหน้ารายการ Skills ของระบบเพื่อค้นหาหรือติดตั้งเพิ่ม"), text: '/skills ' },
   ].filter(choice => {
     if (!query) return true;

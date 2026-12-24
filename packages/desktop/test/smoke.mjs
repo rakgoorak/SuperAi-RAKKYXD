@@ -117,7 +117,7 @@ try {
     ),
   );
   const settingsNav = page.getByRole("navigation", { name: "หมวดการตั้งค่า" });
-  for (const label of ["Model และ Effort", "โฟลเดอร์", "เสียง", "เชื่อมต่อ AI"]) {
+  for (const label of ["รุ่น AI", "โฟลเดอร์", "เสียง", "เชื่อมต่อ AI"]) {
     await settingsNav.getByRole("button", { name: label, exact: true }).click();
     assert.equal(await settingsNav.getByRole("button", { name: label, exact: true }).getAttribute("aria-current"), "page");
   }
@@ -152,7 +152,7 @@ try {
   await page
     .getByRole("button", { name: "เปิดหลายห้อง", exact: false })
     .click();
-  await page.getByRole("button", { name: /Terminal.*พร้อมใช้/ }).click();
+  await page.getByRole("button", { name: "เพิ่มห้อง Terminal", exact: true }).click();
   await page
     .getByRole("button", { name: "เปิด 1 ห้อง", exact: false })
     .click();
@@ -276,14 +276,10 @@ try {
   await page
     .getByRole("button", { name: "เปิดหลายห้อง", exact: false })
     .click();
-  await page
-    .locator("button.cli-option", { hasText: "Freebuff" })
-    .click();
-  const options = await page
-    .getByRole("dialog")
-    .locator("select option")
-    .allTextContents();
-  assert.deepEqual(options, ["1"]);
+  // Freebuff runs once per computer: the second press has nothing to add.
+  await page.getByRole("button", { name: "เพิ่มห้อง Freebuff", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "เพิ่มห้อง Freebuff", exact: true }).isDisabled(), true);
+  await page.getByRole("button", { name: "เปิด 1 ห้อง", exact: true }).waitFor();
   await page.getByRole("button", { name: "ยกเลิก", exact: true }).click();
   checks++;
   await page.getByRole("navigation", { name: "โหมดทำงาน" }).getByRole("button", { name: "Chat", exact: true }).click();
@@ -309,15 +305,16 @@ try {
     .waitFor();
   checks++;
   await page.getByRole("navigation", { name: "โหมดทำงาน" }).getByRole("button", { name: "Code", exact: true }).click();
-  await page
-    .getByRole("button", { name: /^ลบ Terminal/ })
-    .first()
-    .click();
-  const deletion = page.getByRole("dialog", { name: "ลบ session นี้?" });
+  const askToDelete = async () => {
+    await page.locator(".sidebar-session").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "ลบห้องนี้…", exact: true }).click();
+  };
+  await askToDelete();
+  const deletion = page.getByRole("dialog", { name: "ลบห้องนี้?" });
   await deletion.getByRole("button", { name: "ยกเลิก", exact: true }).click();
   assert.equal((await request("/api/terminals")).body.length, 1);
-  await page.getByRole("button", { name: /^ลบ Terminal/ }).first().click();
-  await deletion.getByRole("button", { name: "ลบ session", exact: true }).click();
+  await askToDelete();
+  await deletion.getByRole("button", { name: "ลบห้องนี้", exact: true }).click();
   await eventually(() =>
     page.evaluate(() =>
       fetch("/api/terminals")

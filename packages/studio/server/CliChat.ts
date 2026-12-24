@@ -739,6 +739,19 @@ export class CliChatManager {
   running(): string[] {
     return [...this.chats].filter(([, c]) => c.running).map(([id]) => id);
   }
+  /** "waiting" while the AI needs the user: a permission to answer, or a question nobody replied to yet. */
+  activityOf(id: string): "working" | "waiting" | undefined {
+    const chat = this.chats.get(id);
+    if (!chat) return undefined;
+    if (chat.permissions.size || chat.asks.size) return "waiting";
+    if (chat.running) return "working";
+    // A question block ends the turn; writing anything after it counts as the reply.
+    for (let i = chat.items.length - 1; i >= 0 && chat.items[i].kind !== "user"; i--) {
+      const item = chat.items[i];
+      if (item.kind === "question" && item.status === "waiting") return "waiting";
+    }
+    return undefined;
+  }
   isRunning(id: string): boolean {
     return !!this.chats.get(id)?.running;
   }

@@ -88,6 +88,10 @@ try {
   const composer = page.getByLabel('คำสั่ง', { exact: true });
   await page.getByLabel('เป้าหมายคำสั่ง', { exact: true }).selectOption('active');
   await page.locator('.session-tab').filter({ hasText: 'One' }).locator('button').first().click();
+  const fromMenu = async item => {
+    await page.locator('.session-tab.active .tab-more').click();
+    await page.getByRole('menuitem', { name: item, exact: true }).click();
+  };
   const contextStatus = page.locator('.project-context-status');
   await page.getByRole('button', { name: 'แนบไฟล์', exact: true }).click();
   await page.getByRole('menuitem', { name: 'บริบทและไฟล์ปักหมุด', exact: true }).click();
@@ -130,7 +134,7 @@ try {
   await options.click();
   check(await page.getByLabel('รูปแบบคำตอบ', { exact: true }).inputValue() === 'concise', 'Code response style persists across reload');
   await page.keyboard.press('Escape');
-  await pane.getByRole('button', { name: 'เปลี่ยนชื่อห้อง', exact: true }).click();
+  await fromMenu('เปลี่ยนชื่อ');
   await page.getByLabel('ชื่อห้องใหม่').fill('Canonical · room');
   renameFails = true;
   await page.getByRole('button', { name: 'บันทึกชื่อ', exact: true }).click();
@@ -152,19 +156,19 @@ try {
   await page.keyboard.press('Escape');
 
   const exportMenu = pane.locator('.conversation-export');
-  await exportMenu.locator('summary').click();
+  await fromMenu('ส่งออกบทสนทนา');
   let downloading = page.waitForEvent('download');
   await exportMenu.getByRole('button', { name: 'Markdown (.md)', exact: true }).click();
   let download = await downloading;
   let content = await fs.readFile(await download.path(), 'utf8');
   check(download.suggestedFilename() === 'Canonical · room.md' && content.includes('question for export') && content.includes('**answer for export**'), 'Markdown download includes the selected conversation with its canonical name');
-  await exportMenu.locator('summary').click();
+  await fromMenu('ส่งออกบทสนทนา');
   downloading = page.waitForEvent('download');
   await exportMenu.getByRole('button', { name: 'JSON (.json)', exact: true }).click();
   download = await downloading; content = await fs.readFile(await download.path(), 'utf8');
   check(JSON.parse(content).items.length === 2 && JSON.parse(content).schemaVersion === 1, 'JSON download retains structured conversation items');
   exportFails = true;
-  await exportMenu.locator('summary').click();
+  await fromMenu('ส่งออกบทสนทนา');
   await exportMenu.getByRole('button', { name: 'Markdown (.md)', exact: true }).click();
   await exportMenu.getByRole('alert').waitFor();
   check(true, 'failed export leaves an actionable error instead of downloading an empty file');
