@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { tr } from "./i18n.js";
 import { SNAPSHOT, SELECT_ALL, aiCursorScript, aiThinkingScript, describe, fileInputScript, findScript, focusScript, hasTextScript, hoverScript, scrollScript, selectScript, type PageSnapshot } from "./BrowserPage.js";
 import type { BrowserToolResult } from "./BrowserTools.js";
@@ -70,6 +70,8 @@ function attachPort(kind: ExternalKind): string | undefined {
 }
 
 async function openContext(kind: ExternalKind): Promise<BrowserContext> {
+  // Playwright takes long to load, so only the first use of Chrome or Edge waits for it, not every start of the app.
+  const { chromium } = await import("playwright-core");
   const port = attachPort(kind);
   if (port !== undefined) {
     if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {

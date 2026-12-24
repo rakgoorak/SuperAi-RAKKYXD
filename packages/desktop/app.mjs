@@ -366,7 +366,7 @@ ipcMain.handle("app:notify", async (e, notice) => {
 ipcMain.handle("credentials:forget", async (e, service) => {
   trusted(e);
   try {
-    const { BrowserLoginManager } = await import("../core/dist/providers/BrowserLogin.js");
+    const { BrowserLoginManager } = await import("@superai-rakkyxd/core/dist/providers/BrowserLogin.js");
     await new BrowserLoginManager().logout(service);
     // Preview tabs share one partition: close them before clearing its session data.
     await browser.forgetSession();

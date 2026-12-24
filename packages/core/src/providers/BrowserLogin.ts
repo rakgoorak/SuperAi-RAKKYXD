@@ -1,4 +1,4 @@
-import { chromium, BrowserContext, Browser } from 'playwright-core';
+import type { BrowserContext, Browser } from 'playwright-core';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -66,6 +66,8 @@ export class BrowserLoginManager {
     const target = PROVIDER_TARGETS[sessionService(providerKey)];
     if (!target) throw new Error('Unsupported browser login service');
     onStatus?.(`Preparing browser login for ${target.name}...`);
+    // Playwright takes long to load, so only a browser login waits for it, not every start of the app.
+    const { chromium } = await import('playwright-core');
 
     try {
       const cdpBrowser = await chromium.connectOverCDP('http://localhost:9222', { timeout: 1500 });
