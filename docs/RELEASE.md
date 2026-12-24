@@ -1,3 +1,21 @@
+# SuperAi & RAKKYXD v1.3.5
+
+- **Connect an AI with one button:** Press Connect next to Claude, ChatGPT, Antigravity or OpenCode. The app installs what is missing, opens the sign-in page and continues by itself when you are signed in. You no longer need to choose a folder first. The same list is in Settings > Connect AI.
+- **A new look that is easier to use:** The whole app now uses the colours of the logo. The next step is always the green button, other buttons have a clear edge, and the buttons in the top bar show their names. "New chat" is at the top left, and "Terminal" mode is now called "Chat".
+- **The app opens about twice as fast** after an install, an update or a restart of the computer.
+- **Your sign-in is safer:** When the app cannot check an account, it asks before it starts a new sign-in, because that replaces the account you already use.
+- **Fixed repeated downloads:** Earlier versions could download the same 16 MB interface file at every start and every hour. It is now installed once.
+
+## ภาษาไทย
+
+- **เชื่อมต่อ AI ด้วยปุ่มเดียว:** กด "เชื่อมต่อ" ข้าง Claude, ChatGPT, Antigravity หรือ OpenCode แอปจะติดตั้งสิ่งที่ขาด เปิดหน้าเข้าสู่ระบบ แล้วไปต่อเองเมื่อเข้าสู่ระบบเสร็จ ไม่ต้องเลือกโฟลเดอร์ก่อนอีกแล้ว เปิดรายการนี้ได้ที่ การตั้งค่า > เชื่อมต่อ AI
+- **หน้าตาใหม่ ใช้ง่ายขึ้น:** ทั้งแอปใช้สีจากโลโก้ ขั้นต่อไปที่ควรกดเป็นปุ่มสีเขียวเสมอ ปุ่มอื่นมีกรอบเห็นชัด และปุ่มบนแถบหัวมีชื่อกำกับ ปุ่ม "แชตใหม่" อยู่มุมซ้ายบน ส่วนโหมด "Terminal" เปลี่ยนชื่อเป็น "แชต"
+- **เปิดแอปเร็วขึ้นประมาณ 2 เท่า** หลังติดตั้ง หลังอัปเดต หรือหลังเปิดเครื่องใหม่
+- **บัญชีที่เข้าสู่ระบบไว้ปลอดภัยขึ้น:** ถ้าแอปเช็กบัญชีไม่ได้ จะถามก่อนเริ่มเข้าสู่ระบบใหม่ เพราะการเข้าสู่ระบบใหม่จะแทนที่บัญชีเดิม
+- **แก้การดาวน์โหลดซ้ำ:** รุ่นก่อนอาจดาวน์โหลดไฟล์หน้าจอ 16 MB ซ้ำทุกครั้งที่เปิดแอปและทุกชั่วโมง ตอนนี้ติดตั้งครั้งเดียวจบ
+
+---
+
 # SuperAi & RAKKYXD v1.3.4
 
 - **English first, Thai second:** New installs and the first launch now start in English. The installer no longer follows the computer's language: it offers English and Thai, and keeps a Japanese or Chinese language you already chose inside the app.

@@ -6,7 +6,7 @@ All notable changes to SuperAi & RAKKYXD are documented here. The format follows
 
 Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/RELEASE.md).
 
-## [Unreleased]
+## [1.3.5] - 2026-12-24
 
 ### Changed
 - Connecting an AI takes one button. It installs what is missing, opens the sign-in page and notices by itself when the sign-in is done. The same list is the first screen of a new install and Settings > Connect AI, which replaces the separate AI Tools and AI Accounts pages. A folder is no longer needed first (`packages/studio/client/src/components/ConnectAi.tsx`, `SetupGuide.tsx`, `packages/studio/server/StudioServer.ts`).
