@@ -25,7 +25,7 @@ const check = (value, message) => { assert.ok(value, message); checks++; console
 try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Bangkok', reducedMotion: 'reduce' });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => { localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code'); });
+  await page.addInitScript(() => { localStorage.setItem('superai_locale', 'th'); localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code'); });
   await page.route('**/api/**', route => {
     const pathname = new URL(route.request().url()).pathname;
     let json = [];

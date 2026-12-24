@@ -26,7 +26,7 @@ try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(12000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     localStorage.setItem('superai-setup-dismissed', '1');
     localStorage.setItem('superai-mode', 'code');
     if (!localStorage.getItem('superai-quick-provider')) localStorage.setItem('superai-quick-provider', 'codex');
@@ -103,7 +103,7 @@ try {
     return { width: bounds.width, height: bounds.height, buttons: [...element.querySelectorAll('button')].map(button => ({ text: button.innerText.trim(), label: button.getAttribute('aria-label'), title: button.title })) };
   });
   check(modeGeometry.height <= 36 && modeGeometry.buttons.length === 3 && modeGeometry.buttons.every(button => button.text && button.label && button.title), 'mode switch is one compact row of three labelled modes with accessible names and tooltips');
-  check(await modeSwitch.locator('button[aria-pressed="true"]').count() === 1 && await modeSwitch.locator('button').last().getAttribute('aria-pressed') === 'true', 'the current mode exposes its selected state');
+  check(await modeSwitch.locator('button[aria-pressed="true"]').count() === 1 && await modeSwitch.locator('button').first().getAttribute('aria-pressed') === 'true', 'the current mode exposes its selected state');
   check(await page.locator('.composer-options-popover:visible').count() === 0, 'secondary composer settings start folded');
   await page.locator('.quick-chat-controls .composer-options > summary').click();
   check(await page.getByText('เริ่มด้วยสิทธิ์อ่านและวางแผน ปรับสิทธิ์แก้ไฟล์และรันคำสั่งได้ในห้องคุย', { exact: true }).isVisible(), 'new-conversation permission details remain available in the compact menu');
@@ -122,7 +122,7 @@ try {
   await send.click();
   await page.locator('.session-chat-controls').waitFor();
   check(spawns.length === 1 && sends.length === 2, 'retry reuses the room created by the failed first send');
-  check(sends[1].model === 'saved-codex' && sends[1].effort === 'high' && sends[1].permission === 'read' && sends[1].attachments.length === 1, 'first message uses saved model, effort, read permission and attachment');
+  check(sends[1].model === 'saved-codex' && sends[1].effort === 'high' && sends[1].permission === 'auto' && sends[1].attachments.length === 1, 'first message uses saved model, effort, automatic permission and attachment');
   check(await composer.inputValue() === '' && await page.locator('.attachment-cards li').count() === 0, 'accepted send clears only the submitted draft and attachments');
   await page.locator('.session-chat-controls .provider-badge[aria-label="ChatGPT (Codex)"]').waitFor();
   // Claude-style footer: permission on the left, provider/model/effort on the right, the rest folded.
@@ -140,7 +140,7 @@ try {
   check(await page.locator('.composer-options-popover:visible').count() === 0, 'outside click dismisses composer settings without changing the draft');
   await page.screenshot({ path: path.join(output, 'conversation-desktop.png') });
   await composer.fill('draft in the first room');
-  await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'แชตใหม่', exact: true }).click();
   await page.getByLabel('AI สำหรับบทสนทนาใหม่').selectOption('claude-code');
   await composer.fill('ข้อความถึง Claude');
   holdSend = true;
@@ -174,7 +174,7 @@ try {
   await history.locator('.history-results > button').click();
   await page.locator('.session-chat-controls .provider-badge[aria-label="ChatGPT (Codex)"]').waitFor();
   check(await page.locator('.sidebar-session.active').innerText().then(text => text.includes('ChatGPT')), 'opening history unhides the correct room and selects its provider');
-  await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'แชตใหม่', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'new-conversation-narrow.png') });
   await page.locator('.quick-chat-controls .composer-options > summary').click();
   const optionsBounds = await page.locator('.quick-chat-controls .composer-options-popover').boundingBox();
@@ -188,17 +188,15 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   check(await page.locator('.right-dock:visible').count() === 1, 'an existing saved Preview preference survives reload');
   check(await page.evaluate(() => localStorage.getItem('superai-canvas-layout-v2')) === 'split', 'an existing saved split layout survives reload');
-  await page.getByRole('button', { name: 'เริ่มต้นใช้งาน', exact: true }).click();
-  const setup = page.getByRole('dialog', { name: 'เริ่มต้นใช้งาน SuperAi', exact: true });
-  await setup.locator('.beginner-steps button').first().click();
-  await setup.getByRole('button', { name: 'คุยทั่วไปโดยไม่เลือกโฟลเดอร์', exact: true }).click();
-  await setup.getByRole('heading', { name: 'เลือก AI ที่คุณอยากคุยด้วย' }).waitFor();
-  check(workspaces.length === 1, 'setup can use general chat without choosing a user folder or duplicating its workspace');
+  await page.getByRole('button', { name: 'เชื่อมต่อ AI', exact: true }).click();
+  const setup = page.getByRole('dialog', { name: 'เชื่อมต่อ AI', exact: true });
+  await setup.getByLabel('โฟลเดอร์ทำงาน', { exact: true }).waitFor();
+  check(workspaces.length === 1, 'the connect screen does not add a workspace by itself');
   await setup.getByRole('button', { name: 'ปิดไว้ก่อน', exact: true }).click();
   // Closing the setup guide starts the guided tour, which covers the toolbar until it is skipped.
   await page.getByTitle(/Esc/).click();
   failFirst = true;
-  await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'แชตใหม่', exact: true }).click();
   await page.getByLabel('AI สำหรับบทสนทนาใหม่').selectOption('antigravity');
   await composer.fill('เก็บข้อความนี้ไว้หลังเปิดแอปใหม่');
   await send.click();
@@ -210,9 +208,9 @@ try {
   await send.click();
   await page.locator('.session-chat-controls .provider-badge[aria-label="Antigravity"]').waitFor();
   check(spawns.length === countBeforeReload, 'first-send recovery also reuses the pending room after reload');
-  await page.waitForTimeout(800); await page.screenshot({ path: path.join(output, 'dbg-198.png') }); console.log('DBG', JSON.stringify(await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).evaluateAll(els => els.map(e => ({ d: e.disabled, top: document.elementFromPoint(e.getBoundingClientRect().x + 5, e.getBoundingClientRect().y + 5)?.className })))));
+  await page.waitForTimeout(800); await page.screenshot({ path: path.join(output, 'dbg-198.png') }); console.log('DBG', JSON.stringify(await page.getByRole('button', { name: 'แชตใหม่', exact: true }).evaluateAll(els => els.map(e => ({ d: e.disabled, top: document.elementFromPoint(e.getBoundingClientRect().x + 5, e.getBoundingClientRect().y + 5)?.className })))));
   failFirst = true;
-  await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'แชตใหม่', exact: true }).click();
   await page.getByLabel('AI สำหรับบทสนทนาใหม่').selectOption('opencode');
   await composer.fill('ลองใหม่หลังลบห้องที่ส่งไม่สำเร็จ');
   await send.click(); await page.locator('.message-banner.error').waitFor();

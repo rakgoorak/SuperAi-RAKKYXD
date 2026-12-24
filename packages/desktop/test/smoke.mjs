@@ -36,9 +36,9 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.waitForSelector(".app-shell");
   // A fresh profile opens the first-run setup guide with real machine checks.
-  const setup = page.getByRole("dialog", { name: "เริ่มต้นใช้งาน SuperAi" });
+  const setup = page.getByRole("dialog", { name: "เชื่อมต่อ AI" });
   await setup.waitFor();
-  await setup.getByRole("list", { name: "ขั้นตอนเริ่มใช้งาน" }).waitFor();
+  await setup.getByRole("list", { name: "AI ที่เชื่อมต่อได้" }).waitFor();
   await setup.getByRole("button", { name: "ปิดไว้ก่อน" }).click();
   await setup.waitFor({ state: "hidden" });
   checks++;
@@ -117,7 +117,7 @@ try {
     ),
   );
   const settingsNav = page.getByRole("navigation", { name: "หมวดการตั้งค่า" });
-  for (const label of ["Model และ Effort", "โฟลเดอร์", "เสียง", "เครื่องมือ AI"]) {
+  for (const label of ["Model และ Effort", "โฟลเดอร์", "เสียง", "เชื่อมต่อ AI"]) {
     await settingsNav.getByRole("button", { name: label, exact: true }).click();
     assert.equal(await settingsNav.getByRole("button", { name: label, exact: true }).getAttribute("aria-current"), "page");
   }
@@ -150,11 +150,11 @@ try {
   );
   checks++;
   await page
-    .getByRole("button", { name: "สร้าง session", exact: false })
+    .getByRole("button", { name: "เปิดหลายห้อง", exact: false })
     .click();
   await page.getByRole("button", { name: /Terminal.*พร้อมใช้/ }).click();
   await page
-    .getByRole("button", { name: "เปิด 1 session", exact: false })
+    .getByRole("button", { name: "เปิด 1 ห้อง", exact: false })
     .click();
   await page.waitForSelector(".xterm");
   await page
@@ -266,8 +266,15 @@ try {
     return text.includes("SUPERAI_COMPOSER") && composerFiles.every((name) => text.includes(name));
   });
   checks++;
+  // Only connected AIs are offered; Freebuff is not installed on every computer that runs this.
+  await page.route("**/api/clis", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: (await response.json()).map((c) => (c.id === "freebuff" ? { ...c, available: true } : c)) });
+  });
+  await page.getByRole("button", { name: "การตั้งค่า", exact: true }).click(); // reads the list again
+  await page.getByRole("button", { name: "เสร็จแล้ว", exact: true }).click();
   await page
-    .getByRole("button", { name: "สร้าง session", exact: false })
+    .getByRole("button", { name: "เปิดหลายห้อง", exact: false })
     .click();
   await page
     .locator("button.cli-option", { hasText: "Freebuff" })
@@ -276,7 +283,7 @@ try {
     .getByRole("dialog")
     .locator("select option")
     .allTextContents();
-  assert.deepEqual(options, ["1 session"]);
+  assert.deepEqual(options, ["1"]);
   await page.getByRole("button", { name: "ยกเลิก", exact: true }).click();
   checks++;
   await page.getByRole("navigation", { name: "โหมดทำงาน" }).getByRole("button", { name: "Chat", exact: true }).click();

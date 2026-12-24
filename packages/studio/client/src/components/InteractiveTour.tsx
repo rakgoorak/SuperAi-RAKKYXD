@@ -251,8 +251,8 @@ export function InteractiveTour({ active, onClose }: Props) {
               width: `${w}px`,
               height: `${h}px`,
               borderRadius: `${r}px`,
-              border: '2px solid #6366f1',
-              boxShadow: '0 0 0 2px rgba(99, 102, 241, 0.4), 0 0 25px rgba(99, 102, 241, 0.45)',
+              border: '2px solid var(--accent)',
+              boxShadow: '0 0 0 2px rgba(76, 196, 111, 0.4), 0 0 25px rgba(76, 196, 111, 0.45)',
               pointerEvents: 'none',
               zIndex: 9995,
               transition: 'all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
@@ -323,7 +323,7 @@ export function InteractiveTour({ active, onClose }: Props) {
           </h3>
 
           {/* Description */}
-          <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line mb-3 font-normal">
+          <p className="text-[13px] text-slate-300 leading-relaxed whitespace-pre-line mb-3 font-normal">
             {step.desc}
           </p>
 

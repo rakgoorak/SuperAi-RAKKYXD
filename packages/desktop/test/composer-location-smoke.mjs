@@ -20,7 +20,7 @@ const check = (value, message) => { assert.ok(value, message); checks.push(messa
 try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 1440, height: 900 } });
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(() => { localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code'); localStorage.setItem('superai-preview', 'false'); });
+  await page.addInitScript(() => { localStorage.setItem('superai_locale', 'th'); localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code'); localStorage.setItem('superai-preview', 'false'); });
   const sessions = ['one', 'two'].map((id, i) => ({ id, wsId: 'ws', name: `Codex ${i+1}`, agentType: 'codex', view: 'chat', status: 'running', cwd: i ? 'D:/Project/.worktrees/feature' : 'D:/Project', createdAt: i+1 }));
   await page.routeWebSocket('**/ws/chat/*', socket => socket.send(JSON.stringify({ type: 'snapshot', chat: { items: [], running: false } })));
   let sends = 0, chosenBranch = 'main', branchPosts = 0, refuseSwitch = false;

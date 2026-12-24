@@ -27,7 +27,7 @@ try {
   let renameFails = false, contextFails = false, exportFails = false;
   const sockets = new Map();
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code');
     localStorage.setItem('superai-canvas-layout-v2', 'tabs'); localStorage.setItem('superai-preview', 'false');
   });
@@ -218,7 +218,7 @@ try {
   await page.screenshot({ path: path.join(output, 'options-laptop.png') });
   await page.keyboard.press('Escape');
   await modes.getByRole('button', { name: 'Code', exact: true }).click();
-  await page.getByRole('button', { name: 'บทสนทนาใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'แชตใหม่', exact: true }).click();
   await page.locator('.quick-chat-controls .composer-options > summary').click();
   await page.getByLabel('รูปแบบคำตอบ', { exact: true }).selectOption('explanatory');
   await page.keyboard.press('Escape');

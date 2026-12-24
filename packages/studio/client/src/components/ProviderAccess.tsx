@@ -70,10 +70,10 @@ export function ProviderAccess({ provider, wsId, sessionId, accountId, onStatus,
       <RefreshCw size={12} className={checking ? "spin" : ""} /> {tr("ตรวจอีกครั้ง")}
     </button>
     {!isCloud && auth?.status !== "not-installed" && (
-      <button type="button" className="secondary" disabled={opening || (!wsId && !sessionId)} onClick={async () => {
+      <button type="button" className="secondary" disabled={opening} onClick={async () => {
         setOpening(true); setProblem("");
         try { await loginProvider(provider, { wsId, sessionId, accountId }); }
-        catch { setProblem(tr("เปิดขั้นตอนเข้าสู่ระบบไม่สำเร็จ กรุณาตรวจโปรเจกต์และ CLI แล้วลองใหม่")); }
+        catch { setProblem(tr("เปิดขั้นตอนเข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง หรือเชื่อมต่อใหม่ที่ การตั้งค่า > เชื่อมต่อ AI")); }
         finally { setOpening(false); }
       }}>
         <LogIn size={13} /> {auth?.status === "authenticated" ? tr("จัดการบัญชี") : friendly ? tr("เข้าสู่ระบบ") : tr("เข้าสู่ระบบใน Terminal")}

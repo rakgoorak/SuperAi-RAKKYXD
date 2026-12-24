@@ -9,6 +9,8 @@ import { cloudKeys } from '../../studio/dist/CloudKeys.js';
 const output = path.resolve('output/api-session');
 await fs.mkdir(output, { recursive: true });
 const directory = await fs.mkdtemp(path.join(output, 'profile-'));
+// The window reports its language to this server, which saves it: here, not in the user's own settings.
+process.env.SUPERAI_DATA_DIR = directory;
 const originalStore = cloudKeys.store, credentials = new Map();
 cloudKeys.store = () => ({ get: (_kind, id) => credentials.get(id), saveApi: (id, key) => credentials.set(id, key), forgetApi: id => credentials.delete(id) });
 const requests = [];
@@ -32,6 +34,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/api/clis', route => route.fulfill({ json: [] }));
   await page.addInitScript(id => {
+    localStorage.setItem('superai_locale', 'th');
     localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-tour-dismissed', '1'); localStorage.setItem('superai-tutorial-dismissed', '1');
     localStorage.setItem('superai-mode', 'code'); localStorage.setItem('superai-workspace', id);
   }, ws.id);
@@ -47,11 +50,11 @@ try {
   await page.getByRole('button', { name: 'บันทึก Custom Provider', exact: true }).click();
   await page.locator('.api-key-row').filter({ hasText: 'Demo API' }).getByText('เชื่อมต่อแล้ว', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'ปิดหน้าต่าง', exact: true }).click();
-  await page.getByRole('button', { name: 'เปิด session ใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
   await page.getByRole('button').filter({ hasText: 'Demo API · API' }).click();
   await page.getByRole('combobox', { name: 'model ของDemo API · API', exact: true }).fill('demo-model');
   await page.screenshot({ path: path.join(output, 'new-api-session.png') });
-  await page.getByRole('button', { name: 'เปิด 1 session', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิด 1 ห้อง', exact: true }).click();
   await page.locator('.chat-view').waitFor();
   assert.equal(await page.getByRole('button', { name: 'มุมมอง Terminal', exact: true }).count(), 0);
   const composer = page.getByLabel('คำสั่ง', { exact: true });

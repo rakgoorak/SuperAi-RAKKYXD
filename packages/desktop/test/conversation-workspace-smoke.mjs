@@ -31,7 +31,7 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     window.copiedResponses = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => {
       if (window.failClipboard) throw new Error('Clipboard blocked');

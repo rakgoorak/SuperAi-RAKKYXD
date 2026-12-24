@@ -1,7 +1,7 @@
 /* A quiet conversation-first shell; provider identity stays visible as rooms are renamed. */
 #root .provider-badge { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 11px; line-height: 1.5; color: var(--text-secondary); white-space: nowrap; }
 #root .provider-badge svg { flex: 0 0 auto; }
-#root .provider-claude-code svg { color: #e7b297; }
+#root .provider-claude-code svg { color: #eba581; }
 #root .provider-codex svg { color: #b1d9ca; }
 #root .provider-antigravity svg { color: #b8c6f3; }
 #root .provider-opencode svg { color: #d6d0bb; }

@@ -104,7 +104,7 @@ try {
     await check(`${tag}-Code-preview`);
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByRole('button', { name: 'การตั้งค่า' }).click();
-    for (const tab of ['เครื่องมือ AI', 'Model และ Effort', 'แจ้งเตือนและคำแนะนำ']) {
+    for (const tab of ['เชื่อมต่อ AI', 'Model และ Effort', 'แจ้งเตือนและคำแนะนำ']) {
       await page.locator('.settings-nav').getByRole('button', { name: tab, exact: true }).click();
       await check(`${tag}-settings-${tab}`);
     }

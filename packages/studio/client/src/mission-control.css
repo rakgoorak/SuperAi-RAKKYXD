@@ -1,25 +1,11 @@
-/* Claude Minimal: Warm Charcoal, Soft Ivory, Matte Stone, Terracotta Accent */
 :root {
   color-scheme: dark;
-  --base: #181816;
-  --surface: #1f1f1d;
-  --raised: #282825;
-  --border: #353531;
-  --dim: #9e9c96;
-  --accent: #d97757;
-  --accent-hover: #e28a6c;
-  --green: #7bb38e;
-  --brand-green: #d97757;
-  --brand-teal: #d97757;
-  --brand-blue: #d97757;
-  --brand-gradient: linear-gradient(135deg, #d97757, #e28a6c);
-  --on-brand: #ffffff;
   color: #ecebec;
   background: var(--base);
 }
 
 .titlebar {
-  background: #181816;
+  background: #12161c;
   border-color: var(--border);
   height: 52px;
   min-height: 52px;
@@ -51,59 +37,59 @@
   opacity: 0.95;
 }
 .sidebar {
-  background: #1a1a18;
+  background: #14181e;
   border-color: var(--border);
 }
 .sidebar-bottom {
-  background: #1a1a18;
+  background: #14181e;
 }
 
 .primary,
 .send-button,
 .setup-btn-primary,
 .setup-quickstart-btn {
-  background: #d97757;
+  background: var(--accent);
   color: #ffffff;
   box-shadow: none;
-  border: 1px solid #e28a6c;
+  border: 1px solid var(--accent-hover);
   border-radius: 8px;
   font-weight: 500;
 }
 .primary:hover,
 .send-button:hover,
 .setup-btn-primary:hover {
-  background: #e28a6c;
+  background: var(--accent-hover);
   filter: none;
-  box-shadow: 0 2px 10px rgba(217, 119, 87, 0.35);
+  box-shadow: 0 2px 10px rgba(76, 196, 111, 0.35);
   transform: none;
 }
 .secondary {
-  background: #282825;
-  border: 1px solid #383834;
+  background: #1f252e;
+  border: 1px solid #2b3541;
   border-radius: 8px;
   color: #ecebec;
 }
 .secondary:hover {
-  background: #32322e;
-  border-color: #44443f;
+  background: #262f3a;
+  border-color: #34404f;
   color: #ffffff;
 }
 .mode-tabs button.active {
-  background: #282825;
-  color: #f5f4f0;
-  box-shadow: inset 0 -2px #d97757;
+  background: #1f252e;
+  color: #f1f2f4;
+  box-shadow: inset 0 -2px var(--accent);
 }
 
 .workspace-header,
 .toolbar,
 .statusbar {
-  background: #1a1a18;
+  background: #14181e;
   border-color: var(--border);
 }
 
 .composer-box {
-  background: #21211e;
-  border-color: #383834;
+  background: #191f26;
+  border-color: #2b3541;
   border-radius: 16px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
 }
@@ -111,15 +97,15 @@
   background: transparent;
   font-size: 14.5px;
   line-height: 1.7;
-  color: #f3f2ee;
+  color: #eef0f3;
 }
 .composer-box:focus-within {
-  border-color: #55554f;
-  box-shadow: 0 0 0 1px #55554f;
+  border-color: #425062;
+  box-shadow: 0 0 0 1px #425062;
 }
 
 .mode-config {
-  background: #21211e;
+  background: #191f26;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
@@ -129,14 +115,14 @@
   font-weight: 600;
 }
 .seat-row {
-  background: #262623;
+  background: #1d242c;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
   margin-top: 8px;
 }
 .seat-badge {
-  color: #dcdad5;
+  color: #d2d8df;
 }
 
 .agent-cards {
@@ -146,16 +132,16 @@
   align-items: stretch;
 }
 .agent-card {
-  background: #20201d;
-  border: 1px solid #353531;
-  border-top: 3px solid #d97757;
+  background: #181e25;
+  border: 1px solid #29323d;
+  border-top: 3px solid var(--accent);
   border-radius: 10px;
   padding: 16px;
   min-width: 0;
 }
 .agent-card.main {
-  border-top-color: #e28a6c;
-  background: #252522;
+  border-top-color: var(--accent-hover);
+  background: #1c232b;
 }
 .agent-card header {
   gap: 8px;
@@ -166,11 +152,11 @@
   font-size: 16px;
 }
 .agent-card.state-running .chip {
-  color: #e28a6c;
-  background: #352a24;
+  color: var(--accent-hover);
+  background: #242b35;
 }
 .agent-live {
-  background: #171715;
+  background: #12151a;
   border-radius: 8px;
   padding: 12px;
 }
@@ -193,9 +179,9 @@
   font-size: 13px;
 }
 .mission-stages li[aria-current] {
-  color: #d97757;
-  border-color: #d97757;
-  background: rgba(217, 119, 87, 0.08);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(76, 196, 111, 0.08);
 }
 .mission-stages li > span {
   display: grid;
@@ -233,14 +219,14 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #797772;
+  background: #637388;
   flex-shrink: 0;
 }
 .task-signal.state-completed {
   background: #7bb38e;
 }
 .task-signal.state-running {
-  background: #d97757;
+  background: var(--accent);
 }
 .task-signal.state-failed {
   background: #e06c75;
@@ -249,7 +235,7 @@
 .task-board > li,
 .answer-card,
 .activity-log {
-  background: #20201d;
+  background: #181e25;
   border-color: var(--border);
   border-radius: 10px;
 }
@@ -263,31 +249,31 @@
 }
 .studio-hub-hero h2 {
   font-size: 30px;
-  color: #f3f2ee;
+  color: #eef0f3;
   background: none;
   -webkit-text-fill-color: currentColor;
 }
 .studio-hub-badge {
-  background: #282825;
-  color: #dcdad5;
-  border-color: #383834;
+  background: #1f252e;
+  color: #d2d8df;
+  border-color: #2b3541;
 }
 .hub-workflow-card {
-  background: #20201d;
-  border-color: #353531;
+  background: #181e25;
+  border-color: #29323d;
   box-shadow: none;
   border-radius: 14px;
 }
 .hub-workflow-card:hover {
-  background: #262623;
-  border-color: #d97757;
+  background: #1d242c;
+  border-color: var(--accent);
   transform: translateY(-2px);
   box-shadow: none;
 }
 .hub-agent-pill,
 .hub-prompt-chip {
-  background: #20201d;
-  border-color: #353531;
+  background: #181e25;
+  border-color: #29323d;
 }
 
 .modal-backdrop {
@@ -296,8 +282,8 @@
   padding: 24px;
 }
 .dialog {
-  background: #20201d;
-  border: 1px solid #383834;
+  background: #181e25;
+  border: 1px solid #2b3541;
   border-radius: 16px;
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.6);
   padding: 24px;
@@ -313,7 +299,7 @@
 .dialog-heading h2 {
   font-size: 21px;
   font-weight: 600;
-  color: #f3f2ee;
+  color: #eef0f3;
 }
 .dialog-heading p {
   color: var(--dim);
@@ -332,11 +318,11 @@
 .dialog input:not([type=checkbox]):not([type=radio]),
 .dialog select,
 .dialog textarea {
-  background: #181816;
-  border: 1px solid #383834;
+  background: #12161c;
+  border: 1px solid #2b3541;
   border-radius: 8px;
   padding: 9px 11px;
-  color: #f3f2ee;
+  color: #eef0f3;
 }
 .dialog label {
   line-height: 1.7;
@@ -369,9 +355,9 @@
   color: var(--dim);
 }
 .settings-nav button[aria-current] {
-  color: #f5f4f0;
-  background: #2a2a26;
-  box-shadow: inset 3px 0 #d97757;
+  color: #f1f2f4;
+  background: #202730;
+  box-shadow: inset 3px 0 var(--accent);
 }
 .settings-content {
   max-height: 55vh;
@@ -396,39 +382,39 @@
 
 .cli-option {
   border-radius: 9px;
-  background: #232320;
-  border-color: #353531;
+  background: #1b2128;
+  border-color: #29323d;
 }
 .cli-option.selected,
 .cli-option.active {
-  border-color: #d97757;
-  background: #2a2a26;
+  border-color: var(--accent);
+  background: #202730;
 }
 
 .setup-hero-banner {
-  background: #242421;
-  border-color: #383834;
+  background: #1c2229;
+  border-color: #2b3541;
   box-shadow: none;
 }
 .setup-step-card,
 .provider-access {
-  background: #20201d;
-  border-color: #353531;
+  background: #181e25;
+  border-color: #29323d;
 }
 .setup-card-title-group p,
 .setup-notice-text {
-  color: #9e9c96;
+  color: #8a98aa;
 }
 .setup-progress-fill {
-  background: #d97757;
+  background: var(--accent);
 }
 
 .usage-popover,
 .dictation-confirm,
 .update-gate {
-  background: #20201d;
+  background: #181e25;
   color: #ecebec;
-  border: 1px solid #383834;
+  border: 1px solid #2b3541;
   border-radius: 14px;
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
 }
@@ -438,7 +424,7 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #d97757;
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -476,22 +462,22 @@ summary:focus-visible {
 }
 
 .project-sidebar {
-  background: #1a1a18;
-  border-color: #2e2e2a;
+  background: #14181e;
+  border-color: #232b35;
 }
 .workspace-toolbar,
 .canvas-heading {
-  background: #1a1a18;
-  border-color: #2e2e2a;
+  background: #14181e;
+  border-color: #232b35;
 }
 .main-column,
 .conversation-scroll {
-  background: #181816;
+  background: #12161c;
 }
 
 .mode-switch {
-  background: #20201d;
-  border: 1px solid #353531;
+  background: #181e25;
+  border: 1px solid #29323d;
   border-radius: 9px;
   padding: 3px;
 }
@@ -503,14 +489,14 @@ summary:focus-visible {
   color: var(--dim);
 }
 .mode-switch button.active {
-  background: #2a2a26;
-  color: #f5f4f0;
+  background: #202730;
+  color: #f1f2f4;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 .project-group.active,
 .project-select:hover {
-  background: #252522;
+  background: #1c232b;
 }
 .conversation-scroll {
   padding: 24px;
@@ -540,7 +526,7 @@ summary:focus-visible {
   min-height: 64px;
 }
 .work-canvas:not(.code-mode) .composer-area {
-  background: #181816;
+  background: #12161c;
 }
 .mode-config:not([open]) {
   padding: 12px 16px;
@@ -606,8 +592,8 @@ summary:focus-visible {
   color: var(--dim);
 }
 .mission-view-switch button[aria-pressed=true] {
-  background: #2a2a26;
-  color: #f5f4f0;
+  background: #202730;
+  color: #f1f2f4;
 }
 .mission-count {
   margin-left: auto;
@@ -643,8 +629,8 @@ summary:focus-visible {
 }
 
 .mission-inspector {
-  background: #20201d;
-  border-left: 2px solid #d97757;
+  background: #181e25;
+  border-left: 2px solid var(--accent);
   border-radius: 8px;
   padding: 16px;
   min-width: 0;
@@ -685,7 +671,7 @@ summary:focus-visible {
 .mission-result {
   margin: 14px 0;
   padding: 12px;
-  background: #20201d;
+  background: #181e25;
   border-radius: 8px;
 }
 .mission-result summary {
@@ -754,7 +740,7 @@ summary:focus-visible {
   font-size: 11px;
 }
 .agent-card {
-  border-color: #353531;
+  border-color: #29323d;
 }
 .mission-task-list li {
   border-bottom-color: rgba(53, 53, 49, 0.4);
@@ -880,12 +866,12 @@ summary:focus-visible {
 .state-cancelled > header .chip,
 .state-skipped > header .chip,
 .state-idle > header .chip {
-  background: #2b2b27;
-  color: #aba9a4;
+  background: #212831;
+  color: #9aa6b6;
 }
 .task-signal.state-cancelled,
 .task-signal.state-skipped {
-  background: #797772;
+  background: #637388;
 }
 
 @media(max-width:760px) {

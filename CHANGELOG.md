@@ -9,9 +9,14 @@ Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/
 ## [Unreleased]
 
 ### Changed
+- Connecting an AI takes one button. It installs what is missing, opens the sign-in page and notices by itself when the sign-in is done. The same list is the first screen of a new install and Settings > Connect AI, which replaces the separate AI Tools and AI Accounts pages. A folder is no longer needed first (`packages/studio/client/src/components/ConnectAi.tsx`, `SetupGuide.tsx`, `packages/studio/server/StudioServer.ts`).
+- One look for the whole app, in the logo's colours, with four kinds of button. Toolbar buttons show their names, and the main button starts a new chat (`packages/studio/client/src/design.css`).
+- Modes are now called Chat, Multi-AI Chat and AI team, and each AI has the same name on every screen.
 - The app opens about twice as fast after an install, an update or a restart of the computer: the server now ships as 8 files instead of over 200, and Playwright is loaded when a browser is first used instead of at every start (`scripts/bundle-server.mjs`, `scripts/stage-app.mjs`, `packages/studio/server/ExternalBrowser.ts`, `packages/core/src/providers/BrowserLogin.ts`).
 
 ### Fixed
+- When an account cannot be checked, the app asks before it starts a new sign-in, because that replaces the account already signed in.
+- A failed check of the OpenCode models is shown as an error, not with a check mark.
 - UI updates between releases install once. They used to fail at the last step, so the app downloaded the same 16 MB at every start and every hour (`packages/desktop/client-updater.mjs`).
 - The app only takes a UI update made for its own version, and shows its built-in UI after an app update (`packages/desktop/client-updater.mjs`).
 - Forgetting a saved web session works in the installed app, where its module could not be found (`packages/desktop/app.mjs`).

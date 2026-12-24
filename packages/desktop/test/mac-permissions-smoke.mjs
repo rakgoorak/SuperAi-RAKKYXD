@@ -24,7 +24,7 @@ const check = (value, message) => { assert.ok(value, message); checks.push(messa
 try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code');
     localStorage.setItem('superai-preview', 'false');
   });

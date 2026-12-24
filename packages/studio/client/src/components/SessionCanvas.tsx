@@ -159,7 +159,7 @@ export function SessionCanvas({ sessions, workspaceId, selected, layout, zoomed,
       {ordered.length === 0 && hiddenList.length > 0 && (
         <div className="hidden-sessions-empty">
           <div className="hidden-sessions-empty-icon"><EyeOff size={24} /></div>
-          <h3>{tr("ซ่อนไว้ทั้งหมด")} {hiddenList.length} session</h3>
+          <h3>{tr`ซ่อนไว้ ${hiddenList.length} ห้อง`}</h3>
           <p>{tr("ทุก session ยังทำงานและเก็บประวัติแชตไว้ครบ คลิกเลือกเพื่อเปิดกลับมาแสดงบนหน้าจอได้ทันที")}</p>
           <div className="hidden-sessions-empty-list">
             {hiddenList.map(s => (

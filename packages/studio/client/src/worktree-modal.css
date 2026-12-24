@@ -17,8 +17,8 @@
 }
 
 .worktree-modal-card {
-  background-color: var(--surface, #2b2b28);
-  border: 1px solid var(--border, #3b3b35);
+  background-color: var(--surface, #212832);
+  border: 1px solid var(--border, #2d3743);
   border-radius: 12px;
   width: 100%;
   max-width: 540px;
@@ -26,7 +26,7 @@
   display: flex;
   flex-direction: column;
   box-shadow: var(--popover-shadow, 0 14px 36px rgba(0, 0, 0, 0.55));
-  color: var(--text, #eeede7);
+  color: var(--text, #e7eaee);
   overflow: hidden;
 }
 
@@ -35,7 +35,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--border, #3b3b35);
+  border-bottom: 1px solid var(--border, #2d3743);
 }
 
 .worktree-modal-title {
@@ -45,7 +45,7 @@
 }
 
 .worktree-title-icon {
-  color: var(--accent, #d9a080);
+  color: var(--accent, var(--accent));
   margin-top: 3px;
   flex-shrink: 0;
 }
@@ -54,19 +54,19 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text, #eeede7);
+  color: var(--text, #e7eaee);
 }
 
 .worktree-modal-title p {
   margin: 3px 0 0 0;
   font-size: 12px;
-  color: var(--dim, #aaa89e);
+  color: var(--dim, #95a2b3);
 }
 
 .worktree-modal-close {
   background: none;
   border: none;
-  color: var(--dim, #aaa89e);
+  color: var(--dim, #95a2b3);
   cursor: pointer;
   padding: 6px;
   border-radius: 6px;
@@ -77,8 +77,8 @@
 }
 
 .worktree-modal-close:hover {
-  background-color: var(--raised, #33332f);
-  color: var(--text, #eeede7);
+  background-color: var(--raised, #27303b);
+  color: var(--text, #e7eaee);
 }
 
 .worktree-alert {
@@ -107,7 +107,7 @@
   padding: 16px 20px;
   display: flex;
   gap: 8px;
-  border-bottom: 1px solid var(--border, #3b3b35);
+  border-bottom: 1px solid var(--border, #2d3743);
 }
 
 .worktree-input-group {
@@ -120,29 +120,29 @@
 .worktree-input-group .input-icon {
   position: absolute;
   left: 10px;
-  color: var(--dim, #aaa89e);
+  color: var(--dim, #95a2b3);
   pointer-events: none;
 }
 
 .worktree-input-group input {
   width: 100%;
-  background-color: var(--base, #222220);
-  border: 1px solid var(--control-border, #505048);
+  background-color: var(--base, #1a2028);
+  border: 1px solid var(--control-border, #3d4a5b);
   border-radius: 7px;
   padding: 8px 10px 8px 30px;
   font-size: 13px;
-  color: var(--text, #eeede7);
+  color: var(--text, #e7eaee);
   transition: border-color 0.15s;
 }
 
 .worktree-input-group input:focus {
   outline: none;
-  border-color: var(--accent, #d9a080);
+  border-color: var(--accent, var(--accent));
 }
 
 .btn-create-worktree {
-  background-color: var(--accent, #d9a080);
-  color: var(--on-accent, #28211d);
+  background-color: var(--accent, var(--accent));
+  color: var(--on-accent, #1c2229);
   border: none;
   border-radius: 7px;
   padding: 0 14px;
@@ -157,7 +157,7 @@
 }
 
 .btn-create-worktree:hover:not(:disabled) {
-  background-color: var(--accent-hover, #e7b297);
+  background-color: var(--accent-hover, var(--accent-hover));
 }
 
 .btn-create-worktree:disabled {
@@ -177,7 +177,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #888880;
+  color: #708198;
   margin-bottom: 8px;
 }
 
@@ -188,8 +188,8 @@
 }
 
 .worktree-item {
-  background-color: var(--raised, #33332f);
-  border: 1px solid var(--border, #3b3b35);
+  background-color: var(--raised, #27303b);
+  border: 1px solid var(--border, #2d3743);
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -199,7 +199,7 @@
 }
 
 .worktree-item.active {
-  border-color: var(--accent, #d9a080);
+  border-color: var(--accent, var(--accent));
   background-color: rgba(217, 160, 128, 0.08);
 }
 
@@ -215,7 +215,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #f0f0eb;
+  color: #ebedf0;
 }
 
 .worktree-item-title strong {
@@ -229,8 +229,8 @@
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
-  background-color: #2e2e2a;
-  color: #b0b0a8;
+  background-color: #232b35;
+  color: #9faab9;
   font-weight: normal;
 }
 
@@ -248,15 +248,15 @@
   align-items: center;
   gap: 8px;
   font-size: 11px;
-  color: #888880;
+  color: #708198;
 }
 
 .commit-hash {
   font-family: ui-monospace, monospace;
-  background-color: #1a1a18;
+  background-color: #14181e;
   padding: 1px 4px;
   border-radius: 3px;
-  color: #aaa;
+  color: #9ca8b8;
 }
 
 .item-path {
@@ -267,9 +267,9 @@
 }
 
 .btn-select-wt {
-  background-color: #2e2e2a;
-  border: 1px solid #444440;
-  color: #dfdfd9;
+  background-color: #232b35;
+  border: 1px solid #35404f;
+  color: #d6dbe2;
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 4px;
@@ -279,14 +279,14 @@
 
 .btn-select-wt:hover {
   background-color: #c88242;
-  color: #141412;
+  color: #0f1217;
   border-color: #c88242;
 }
 
 .btn-delete-wt {
   background: none;
   border: none;
-  color: #888880;
+  color: #708198;
   cursor: pointer;
   padding: 6px;
   border-radius: 4px;
@@ -315,20 +315,20 @@
   justify-content: center;
   gap: 8px;
   font-size: 12px;
-  color: #888880;
+  color: #708198;
 }
 
 .worktree-modal-footer {
   padding: 12px 20px;
-  background-color: var(--base, #222220);
-  border-top: 1px solid var(--border, #3b3b35);
+  background-color: var(--base, #1a2028);
+  border-top: 1px solid var(--border, #2d3743);
   font-size: 11px;
-  color: var(--dim, #aaa89e);
+  color: var(--dim, #95a2b3);
 }
 
 .worktree-modal-footer code {
-  color: var(--accent, #d9a080);
-  background-color: var(--raised, #33332f);
+  color: var(--accent, var(--accent));
+  background-color: var(--raised, #27303b);
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -359,17 +359,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent, #d9a080);
+  color: var(--accent, var(--accent));
   font-size: 13px;
 }
 
 .worktree-merge-header strong {
-  color: var(--text, #eeede7);
+  color: var(--text, #e7eaee);
 }
 
 .worktree-merge-details {
   font-size: 12px;
-  color: var(--text-secondary, #d0cec3);
+  color: var(--text-secondary, #c1c8d2);
   margin: 0;
 }
 
@@ -386,19 +386,19 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--dim, #aaa89e);
+  color: var(--dim, #95a2b3);
   cursor: pointer;
   user-select: none;
 }
 
 .worktree-delete-checkbox input {
-  accent-color: var(--accent, #d9a080);
+  accent-color: var(--accent, var(--accent));
   cursor: pointer;
 }
 
 .btn-merge-action {
-  background-color: var(--accent, #d9a080);
-  color: var(--on-accent, #28211d);
+  background-color: var(--accent, var(--accent));
+  color: var(--on-accent, #1c2229);
   border: none;
   border-radius: 6px;
   padding: 6px 14px;
@@ -412,7 +412,7 @@
 }
 
 .btn-merge-action:hover:not(:disabled) {
-  background-color: var(--accent-hover, #e7b297);
+  background-color: var(--accent-hover, var(--accent-hover));
 }
 
 .btn-merge-action:disabled {
@@ -427,21 +427,21 @@
   padding: 3px 8px;
   font-size: 11px;
   border-radius: 6px;
-  background-color: var(--raised, #33332f);
-  border: 1px solid var(--control-border, #505048);
-  color: var(--text, #eeede7);
+  background-color: var(--raised, #27303b);
+  border: 1px solid var(--control-border, #3d4a5b);
+  color: var(--text, #e7eaee);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .btn-worktree-trigger:hover {
-  background-color: var(--selected, #3d3c36);
-  border-color: var(--accent, #d9a080);
-  color: var(--text, #eeede7);
+  background-color: var(--selected, #2e3845);
+  border-color: var(--accent, var(--accent));
+  color: var(--text, #e7eaee);
 }
 
 .btn-worktree-trigger.is-worktree {
   border-color: rgba(217, 160, 128, 0.5);
   background-color: rgba(217, 160, 128, 0.12);
-  color: var(--accent, #d9a080);
+  color: var(--accent, var(--accent));
 }

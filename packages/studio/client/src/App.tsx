@@ -40,9 +40,9 @@ import {
   LoaderCircle,
   RefreshCw,
   AlertCircle,
-  Code2,
+  Columns3,
   Layers,
-  Rocket,
+  Plug,
   Puzzle,
   Download,
   Users,
@@ -65,7 +65,7 @@ import { namedSessions, sessionAliases } from './sessionNames';
 import { Star } from 'lucide-react';
 import './usability.css';
 import { paneView } from "./paneView";
-import { useCloudKeys, isCloud as isApiProvider } from './providers';
+import { PROVIDER_LABEL, useCloudKeys, isCloud as isApiProvider } from './providers';
 import { chatPrefs, sendChatCommand, setChatPrefs } from "./chatControls";
 import { SessionChatControls } from "./components/SessionChatControls";
 import { ComposerLocation } from "./components/ComposerLocation";
@@ -85,7 +85,6 @@ import { SeatPicker } from "./components/SeatPicker";
 import { Markdown } from "./components/Markdown";
 import { ImageEndpointContext } from "./components/MarkdownImage";
 import { HEADLESS, loadDefaults, saveDefaults, seatFor, confirmDefaults } from "./providers";
-import { CliInstaller } from "./components/CliInstaller";
 import { LaunchPresets, type LaunchSeat } from "./components/LaunchPresets";
 import { VoiceSettingsPanel } from "./components/VoiceSettingsPanel";
 import { NotifySettingsPanel } from "./components/NotifySettingsPanel";
@@ -100,6 +99,7 @@ import { DictationButton } from "./components/DictationButton";
 import { AttachMenu, AttachmentCards, ComposerDropOverlay, useComposerAttachments, useWindowDrop } from "./components/ComposerAttachments";
 import { attachMode, formatPath, pastedFiles, uploadAttachment, type SavedAttachment } from "./attachments";
 import { SetupGuide, setupNeeded } from "./components/SetupGuide";
+import { CONNECTABLE, ConnectAi, embeddedSignIns } from "./components/ConnectAi";
 import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voice/speech";
 import { getSuggestions } from "./suggestions";
 import { NextSteps } from "./components/NextSteps";
@@ -112,9 +112,13 @@ import { firstReady } from "./providers";
 import { loadQuickConversationState, saveQuickConversationState, type PendingQuickConversation } from "./quickConversationState";
 import { composerDraftKey, useComposerDrafts } from "./composerDrafts";
 import { tr } from './i18n';
+// Last, so the shared buttons and colours win over the older screen styles.
+import './design.css';
 
 type Mode = "agent" | "code" | "chat";
 type Dialog = "history" | "changes" | "session-delete" | "session" | "settings" | "project" | "delete" | "clear" | "setup" | "skills" | "update" | null;
+/** Built-in AIs go by the same name on every screen; providers the person added keep the name they were given. */
+const roomName = (cli: Cli) => CONNECTABLE.includes(cli.id) ? PROVIDER_LABEL[cli.id] : cli.name;
 const modeLabels: Record<Mode, string> = {
   agent: "Agent",
   code: "Code",
@@ -392,7 +396,8 @@ export function App() {
       api<Session[]>("/api/terminals"),
     ]);
     if (seq !== refreshSeq.current) return;
-    const named = namedSessions(s);
+    // A sign-in shown inside the connect screen is not a room of its own.
+    const named = namedSessions(s.filter(session => !embeddedSignIns.has(session.id)));
     setWorkspaces((prev) => (JSON.stringify(prev) === JSON.stringify(w) ? prev : w));
     setSessions((prev) => (JSON.stringify(prev) === JSON.stringify(named) ? prev : named));
     setConnected(true);
@@ -567,7 +572,7 @@ export function App() {
       const defaults = loadDefaults();
       if (free && !defaults.opencode) saveDefaults({ ...defaults, opencode: { model: free, effort: "" } });
     } catch (e) {
-      setNotice((e as Error).message);
+      setError((e as Error).message);
     }
   }, []);
   useEffect(() => {
@@ -648,7 +653,7 @@ export function App() {
           setTarget("active");
         }
       }
-      setNotice(tr`เปิดแล้ว ${launchTotal} session`);
+      setNotice(tr`เปิดแล้ว ${launchTotal} ห้อง`);
       requestAnimationFrame(() => composer.current?.focus());
     });
   const closeSession = (id: string) =>
@@ -1092,11 +1097,12 @@ export function App() {
     void loadModels();
     void checkClis().catch((e) => setError(e.message));
   };
-  const closeSetup = () => {
+  const closeSetup = (tour = true) => {
     try { localStorage.setItem("superai-setup-dismissed", "1"); } catch {}
     setDialog(null);
     // New users get the tour once, right after the first-run setup guide (the tour stays hidden
-    // while any dialog is open, so it cannot start earlier).
+    // while any dialog is open, so it cannot start earlier). Not over a chat they have just started.
+    if (!tour) return;
     try {
       if (!localStorage.getItem("superai-tour-dismissed") && !localStorage.getItem("superai-tutorial-dismissed")) setInteractiveTourOpen(true);
     } catch {}
@@ -1106,8 +1112,19 @@ export function App() {
     else if (dialog === "setup") closeSetup();
     else setDialog(null);
   };
-  const startFromSetup = async (type: string, wsId: string, text: string) => {
-    const ws = workspaces.find(w => w.id === wsId);
+  const startNewChat = () => {
+    newConversationWorkspace.current = activeWs;
+    setMode("code");
+    setSelected("");
+    setTarget("active");
+    setZoomed(false);
+    requestAnimationFrame(() => composer.current?.focus());
+  };
+  /** From the first-run guide. No folder chosen: a general chat in the app's own folder. */
+  const startFromSetup = async (type: string, folder: string) => {
+    const ws = folder ? workspaces.find(w => w.id === folder) : await post<Workspace>("/api/workspaces/quick-chat");
+    if (ws && !workspaces.some(w => w.id === ws.id)) setWorkspaces(current => current.some(w => w.id === ws.id) ? current : [...current, ws]);
+    const wsId = ws?.id || "";
     const cli = clis.find(c => c.id === type && c.available);
     if (!ws || !cli) throw new Error(tr("ยังไม่พบโฟลเดอร์หรือผู้ช่วยที่เลือก กลับไปตรวจความพร้อมอีกครั้ง"));
     let session = sessions.find(s => s.wsId === wsId && s.agentType === type && s.status === "running");
@@ -1124,8 +1141,7 @@ export function App() {
     setHiddenSessions(current => current.filter(id => id !== session.id));
     newConversationWorkspace.current = null;
     setActiveWs(wsId); setSelected(session.id); setTarget("active"); setMode("code");
-    if (text.trim()) setDraftFor(composerDraftKey(wsId, "code", session.id, "active"), current => current.trim() && current !== text ? `${current}\n\n${text}` : text);
-    confirmDefaults(); closeSetup();
+    confirmDefaults(); closeSetup(false);
     await refresh().catch(() => showError(tr("เปิดห้องคุยแล้ว แต่ยังอ่านสถานะล่าสุดไม่ได้ กรุณาตรวจการเชื่อมต่อ")));
     setSelected(session.id); setTarget("active");
     requestAnimationFrame(() => composer.current?.focus());
@@ -1168,7 +1184,7 @@ export function App() {
 
         {/* Center: Sleek Compact Mode Switcher (Claude style) */}
         <nav className="workspace-mode-tabs titlebar-mode-tabs" data-tour="mode-tabs" aria-label={tr("โหมดทำงาน")}>
-          {(["agent", "chat", "code"] as Mode[]).map((m) => (
+          {(["code", "chat", "agent"] as Mode[]).map((m) => (
             <button
               key={m}
               type="button"
@@ -1187,8 +1203,8 @@ export function App() {
                 if (m === "agent") setPreview(false);
               }}
             >
-              {m === "agent" ? <Bot size={13} /> : m === "chat" ? <MessageSquare size={13} /> : <Code2 size={13} />}
-              <span>{m === "agent" ? t("mode.agent", "ทีม Agent") : m === "chat" ? t("mode.chat", "ถามหลาย AI") : t("mode.code", "Terminal")}</span>
+              {m === "agent" ? <Users size={14} /> : m === "chat" ? <Columns3 size={14} /> : <MessageSquare size={14} />}
+              <span>{m === "agent" ? t("mode.agent", "ทีม Agent") : m === "chat" ? t("mode.chat", "ถามหลาย AI") : t("mode.code", "แชต")}</span>
             </button>
           ))}
         </nav>
@@ -1232,31 +1248,25 @@ export function App() {
               <span className="btn-label">{t("nav.preview", "Preview")}</span>
             </button>
             <button
-              className="toolbar-button titlebar-btn secondary compact"
-              aria-label={tr("สร้าง session")}
-              title={t("nav.terminal_desc", "เปิด Terminal หรือหลายห้อง")}
+              className="toolbar-button titlebar-btn"
+              aria-label={t("nav.terminal", "เปิดหลายห้อง")}
+              title={t("nav.terminal_desc", "เปิดหลายห้องพร้อมกัน หรือเปิด Terminal")}
               onClick={() => openSession()}
             >
               <Terminal size={13} />
-              <span className="btn-label">{t("nav.terminal", "Terminal")}</span>
+              <span className="btn-label">{t("nav.terminal", "เปิดหลายห้อง")}</span>
             </button>
-            <button
-              className="toolbar-button titlebar-btn primary compact"
-              aria-label={tr("บทสนทนาใหม่")}
-              title={t("nav.new_desc", "บทสนทนาใหม่")}
+            {/* The side bar has this button at its top; it is only needed here while that bar is hidden. */}
+            {!sidebar && <button
+              className="toolbar-button titlebar-btn titlebar-new"
+              aria-label={t("sidebar.new_session", "แชตใหม่")}
+              title={t("nav.new_desc", "เริ่มแชตใหม่")}
               disabled={busy}
-              onClick={() => {
-                newConversationWorkspace.current = activeWs;
-                setMode("code");
-                setSelected("");
-                setTarget("active");
-                setZoomed(false);
-                requestAnimationFrame(() => composer.current?.focus());
-              }}
+              onClick={startNewChat}
             >
               <Plus size={13} />
-              <span className="btn-label">{t("nav.new", "ใหม่")}</span>
-            </button>
+              <span className="btn-label">{t("sidebar.new_session", "แชตใหม่")}</span>
+            </button>}
           </div>
         </div>
       </header>
@@ -1267,10 +1277,11 @@ export function App() {
               <div className="sidebar-primary-row">
                 <button
                   type="button"
-                  className="sidebar-new-session-btn"
-                  onClick={() => openSession()}
+                  className="sidebar-new-session-btn primary"
+                  disabled={busy}
+                  onClick={startNewChat}
                 >
-                  <Plus size={14} /> {t("sidebar.new_session", "เปิด session ใหม่")}
+                  <Plus size={16} /> {t("sidebar.new_session", "แชตใหม่")}
                 </button>
                 <button
                   type="button"
@@ -1450,6 +1461,12 @@ export function App() {
               )}
             </div>
             <div className="sidebar-bottom">
+              <button className="sidebar-connect" onClick={() => setDialog("setup")} title={t("sidebar.getting_started_sub", "ตรวจความพร้อมและตั้งค่าเริ่มต้น")}>
+                <Plug size={14} />
+                <span>
+                  {t("sidebar.getting_started", "เริ่มต้นใช้งาน")}<small>{t("sidebar.getting_started_sub", "ตรวจ Node, Git, CLI และบัญชี")}</small>
+                </span>
+              </button>
               <button onClick={() => setDialog("history")} title={t("sidebar.search_history", "ค้นหาประวัติ")}>
                 <Search size={14} />
                 <span>{t("sidebar.search_history", "ค้นหาประวัติ")}</span>
@@ -1468,12 +1485,6 @@ export function App() {
               >
                 <Server size={14} />
                 <span>{t("sidebar.mcp", "MCP Servers")}<small>{t("sidebar.mcp_sub", "เชื่อมเครื่องมือ AI แต่ละค่าย")}</small></span>
-              </button>
-              <button onClick={() => setDialog("setup")} title={t("sidebar.getting_started_sub", "ตรวจความพร้อมและตั้งค่าเริ่มต้น")}>
-                <Rocket size={14} />
-                <span>
-                  {t("sidebar.getting_started", "เริ่มต้นใช้งาน")}<small>{t("sidebar.getting_started_sub", "ตรวจ Node, Git, CLI และบัญชี")}</small>
-                </span>
               </button>
               <button onClick={openSettings} title={t("sidebar.settings", "การตั้งค่า")}>
                 <Settings size={14} />
@@ -1552,7 +1563,7 @@ export function App() {
                   </h1>
                   <span className="count-badge">
                     {mode === "code"
-                      ? `${visible.length} session`
+                      ? tr`${visible.length} ห้อง`
                       : `${conversation.length} ${t(conversation.length === 1 ? "canvas.tasks_unit_one" : "canvas.tasks_unit", "งาน")}`}
                   </span>
                   {mode === "code" && hiddenInWorkspace.length > 0 && (
@@ -1655,7 +1666,7 @@ export function App() {
                     close={closeSession} restart={restartSession} add={openSession} switchView={switchView}
                     refresh={() => void refresh().catch(() => {})} onError={showError} />
                 ) : (
-                  <WorkspaceWelcome clis={clis} openSession={openSession} onMode={setMode} provider={quickProvider} onProvider={chooseQuickProvider} disabled={busy} />
+                  <WorkspaceWelcome clis={clis} openSession={openSession} onMode={setMode} onConnect={() => setDialog("setup")} provider={quickProvider} onProvider={chooseQuickProvider} disabled={busy} />
                 )}
               </div>
               {mode !== "code" && (
@@ -2111,9 +2122,9 @@ export function App() {
               <div>
                 <h2 id="dialog-title">
                   {dialog === "history" ? tr("ค้นหาประวัติบทสนทนา") : dialog === "changes" ? tr("ไฟล์ที่เปลี่ยนและผลงาน") : dialog === "session-delete" ? tr("ลบ session นี้?") : dialog === "session"
-                    ? tr("เปิด session ใหม่")
+                    ? tr("เปิดหลายห้อง")
                     : dialog === "settings"
-                      ? tr("การตั้งค่าพื้นที่ทำงาน")
+                      ? tr("การตั้งค่า")
                       : dialog === "project"
                         ? editing
                           ? tr("แก้ไขโปรเจกต์")
@@ -2121,7 +2132,7 @@ export function App() {
                         : dialog === "delete"
                           ? tr("ลบโปรเจกต์จากรายการ?")
                           : dialog === "setup"
-                            ? tr("เริ่มต้นใช้งาน SuperAi")
+                            ? tr("เชื่อมต่อ AI")
                             : dialog === "skills"
                               ? tr("Skills ของโปรเจกต์")
                               : dialog === "update"
@@ -2132,11 +2143,11 @@ export function App() {
                   {dialog === "session"
                     ? tr("เลือกผู้ช่วยที่อยากคุยด้วย ใช้ค่ารุ่น AI เริ่มต้นได้ ห้องคุยแต่ละห้องแยกจากกัน")
                     : dialog === "settings"
-                      ? tr("ตรวจเครื่องมือ และเลือก model กับ effort เริ่มต้นของแต่ละผู้ให้บริการ")
+                      ? tr("เชื่อมต่อ AI เลือกรุ่นที่ใช้ และปรับการทำงานของแอป")
                       : dialog === "project"
                         ? tr("เลือกโฟลเดอร์ที่ใช้ทำงานจริงบนเครื่อง")
                         : dialog === "setup"
-                          ? tr("เลือกโฟลเดอร์ เชื่อมต่อผู้ช่วย แล้วเริ่มคุยได้เลย")
+                          ? tr("เลือก AI ที่คุณมีบัญชีอยู่ ตัวเดียวก็เริ่มได้ แอปจะติดตั้งและเปิดหน้าเข้าสู่ระบบให้")
                           : dialog === "skills"
                             ? tr`${workspace?.name || ""} · AI เสนอ คุณเป็นคนกดติดตั้ง`
                             : dialog === "update"
@@ -2167,11 +2178,11 @@ export function App() {
             {dialog === "session-delete" && deleteSession && <><p className="confirm-description"><strong>{deleteSession.name}</strong><br />{tr("ประวัติแชตใน session นี้จะถูกลบด้วย (หากต้องการพักไว้ชั่วคราว กด “ซ่อนไว้ก่อน” เพื่อเปิดกลับมาใช้ทีหลังได้)")}</p><div className="dialog-footer"><button className="secondary" autoFocus onClick={closeDialog}>{tr("ยกเลิก")}</button><button className="secondary" disabled={busy} onClick={() => { hideSession(deleteSession.id); setDialog(null); }}><EyeOff size={15} /> {tr("ซ่อนไว้ก่อน (ไม่ลบ)")}</button><button className="danger-button" disabled={busy} onClick={() => { closeSession(deleteSession.id); setDialog(null); }}>{tr("ลบ session")}</button></div></>}
             {dialog === "session" && (
               <>
-                <CliInstaller clis={clis} onRefresh={checkClis} onError={showError}/>
+                {sessionProviders.some(c => !c.available && !c.id.startsWith("custom-")) && <p className="session-connect-hint">{tr("ไม่เห็น AI ที่ต้องการ?")} <button type="button" className="text-button" onClick={() => setDialog("setup")}>{tr("เชื่อมต่อ AI เพิ่ม")}</button></p>}
                 <LaunchPresets clis={clis} type={launchType} count={count} onChoose={setLaunchPlan} onError={showError} />
                 {launchPlan && <div className="launch-plan"><strong>{tr("ชุดที่จะเปิด:")} {launchPlan.map(seat => `${clis.find(c => c.id === seat.type)?.name || seat.type} ×${seat.count}`).join(" + ")}</strong><button className="text-button" onClick={() => setLaunchPlan(null)}>{tr("เลือกเอง")}</button></div>}
                 <div className="cli-options">
-                  {sessionProviders.map((c) => {
+                  {sessionProviders.filter(c => c.available || c.id === launchType).map((c) => {
                     const active = sessions.filter(
                       (s) => s.agentType === c.id && s.status === "running",
                     ).length;
@@ -2189,17 +2200,17 @@ export function App() {
                           {c.id === "terminal" ? (
                             <Terminal size={20} />
                           ) : (
-                            c.name[0]
+                            roomName(c)[0]
                           )}
                         </div>
                         <span>
-                          <strong>{c.name}</strong>
+                          <strong>{roomName(c)}</strong>
                           <small>
                             {c.available
                               ? c.id === "freebuff"
                                 ? tr`เปิดได้ 1 session · ใช้อยู่ ${active}`
                                 : tr`พร้อมใช้ · กำลังทำงาน ${active}`
-                              : tr("ไม่พบคำสั่งในเครื่อง")}
+                              : tr("ยังไม่ได้เชื่อมต่อ")}
                           </small>
                         </span>
                         {launchType === c.id ? (
@@ -2222,7 +2233,7 @@ export function App() {
                 )}
                 <div className="dialog-field-row">
                   <label>
-                    {tr("จำนวนห้องคุย (session)")}
+                    {tr("จำนวนห้อง")}
                     <select
                       value={count}
                       onChange={(e) => { setLaunchPlan(null); setCount(Number(e.target.value)); }}
@@ -2231,7 +2242,7 @@ export function App() {
                         { length: Math.min(6, launchCli?.maxSessions || 1) },
                         (_, i) => (
                           <option key={i} value={i + 1}>
-                            {i + 1} session
+                            {i + 1}
                           </option>
                         ),
                       )}
@@ -2285,24 +2296,15 @@ export function App() {
                     ) : (
                       <Plus size={15} />
                     )}{" "}
-                    {tr("เปิด")} {launchTotal} session
+                    {tr`เปิด ${launchTotal} ห้อง`}
                   </button>
                 </div>
               </>
             )}
             {dialog === "setup" && (
               <>
-                <SetupGuide clis={clis} workspaces={workspaces} workspaceId={activeWs} voice={voiceSettings} refreshClis={checkClis} onStart={startFromSetup}
-                  onGeneralChat={async () => {
-                    const ws = await post<Workspace>("/api/workspaces/quick-chat");
-                    setWorkspaces(current => current.some(item => item.id === ws.id) ? current : [...current, ws]);
-                    setActiveWs(ws.id); return ws;
-                  }}
-                  addProject={() => { setReturnToSetup(true); openProject(); }} openSkills={() => setDialog("skills")} />
-                <div className="dialog-footer">
-                  <span className="muted">{tr("เปิดหน้านี้อีกครั้งได้จากแถบซ้าย “เริ่มต้นใช้งาน”")}</span>
-                  <button className="secondary" onClick={closeSetup}>{tr("ปิดไว้ก่อน")}</button>
-                </div>
+                <SetupGuide clis={clis} workspaces={workspaces.filter(w => !isGeneralChatWorkspace(w))} workspaceId={activeWs} refreshClis={checkClis}
+                  onStart={startFromSetup} onClose={() => closeSetup()} addProject={() => { setReturnToSetup(true); openProject(); }} />
               </>
             )}
             {dialog === "update" && (
@@ -2404,9 +2406,8 @@ export function App() {
             {dialog === "settings" && (
               <>
                 <div className="mission-settings">
-<nav className="settings-nav" aria-label={tr("หมวดการตั้งค่า")}>{[["language", t("settings.tab_language", "ภาษา / Language")], ["tools", t("settings.tab_tools", "เครื่องมือ AI")], ["accounts", tr("บัญชี AI")], ["apikeys", t("settings.tab_apikeys", "API Key")], ["mcp", t("settings.tab_mcp", "MCP Servers")], ["models", t("settings.tab_models", "Model และ Effort")], ["folders", t("settings.tab_folders", "โฟลเดอร์")], ["voice", t("settings.tab_voice", "เสียง")], ["notify", t("settings.tab_notify", "แจ้งเตือนและคำแนะนำ")], ["computer", tr("ควบคุมคอมพิวเตอร์")], ...(window.superai?.platform === "darwin" ? [["macPermissions", tr("สิทธิ์ macOS")]] : [])].map(([id, label]) => <button key={id} aria-current={settingsTab === id ? "page" : undefined} onClick={() => setSettingsTab(id)}>{label}</button>)}</nav>
+<nav className="settings-nav" aria-label={tr("หมวดการตั้งค่า")}>{[["tools", t("settings.tab_tools", "เชื่อมต่อ AI")], ["apikeys", t("settings.tab_apikeys", "API Key")], ["mcp", t("settings.tab_mcp", "MCP Servers")], ["models", t("settings.tab_models", "Model และ Effort")], ["folders", t("settings.tab_folders", "โฟลเดอร์")], ["voice", t("settings.tab_voice", "เสียง")], ["notify", t("settings.tab_notify", "แจ้งเตือนและคำแนะนำ")], ["computer", tr("ควบคุมคอมพิวเตอร์")], ["language", t("settings.tab_language", "ภาษา / Language")], ...(window.superai?.platform === "darwin" ? [["macPermissions", tr("สิทธิ์ macOS")]] : [])].map(([id, label]) => <button key={id} aria-current={settingsTab === id ? "page" : undefined} onClick={() => setSettingsTab(id)}>{label}</button>)}</nav>
 <div className="settings-content">
-{settingsTab === "accounts" && <section><AccountsPanel wsId={activeWs || undefined} /></section>}
 <section hidden={settingsTab !== "language"}>
   <div className="settings-section-title">
     <h3>{t("settings.lang_heading", "เลือกภาษาการแสดงผล (Display Language)")}</h3>
@@ -2414,66 +2415,29 @@ export function App() {
   <p className="muted">
     {t("settings.lang_desc", "เปลี่ยนภาษาเมนูและปุ่มสั่งงานทั้งหมดในโปรแกรมได้ทันที")}
   </p>
-  <div className="language-selector-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '10px', marginTop: '14px' }}>
+  <div className="language-selector-grid" >
     {languages.map((lang) => (
       <button
         key={lang.code}
         type="button"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          padding: '12px 16px',
-          borderRadius: '10px',
-          border: locale === lang.code ? '1.5px solid var(--brand-blue, #38bdf8)' : '1px solid rgba(255,255,255,0.08)',
-          background: locale === lang.code ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255,255,255,0.03)',
-          color: locale === lang.code ? '#ffffff' : '#cbd5e1',
-          cursor: 'pointer',
-          textAlign: 'left',
-          transition: 'all 0.15s ease'
-        }}
+        aria-pressed={locale === lang.code}
         onClick={() => setLocale(lang.code)}
       >
-        <span style={{ fontSize: '26px' }}>{lang.flag}</span>
+        <span>{lang.flag}</span>
         <div>
-          <div style={{ fontWeight: 600, fontSize: '14px' }}>{lang.nativeName}</div>
-          <small style={{ color: '#94a3b8', fontSize: '11px' }}>{lang.label}</small>
+          <strong>{lang.nativeName}</strong>
+          <small>{lang.label}</small>
         </div>
       </button>
     ))}
   </div>
 </section>
-<section hidden={settingsTab !== "tools"}>
-                  <div className="settings-section-title">
-                    <h3>{tr("เครื่องมือ CLI")}</h3>
-                    <button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() =>
-                        task(async () => {
-                          await checkClis();
-                          setNotice(tr("ตรวจสอบเครื่องมือแล้ว"));
-                        })
-                      }
-                    >
-                      <RefreshCw size={13} /> {tr("ตรวจสอบอีกครั้ง")}
-                    </button>
-                  </div>
-                  <p className="muted">
-                    {tr("ใช้บัญชีและขั้นตอนเข้าสู่ระบบของแต่ละ CLI เปิด session แล้วทำตามคำแนะนำของเครื่องมือนั้นได้เลย")}
-                  </p>
-                  <div className="cli-status-list">
-                    {clis.map((c) => (
-                      <div key={c.id}>
-                        <span>{c.name}</span>
-                        <code>{c.command}</code>
-                        <span className={c.available ? "success-text" : "dim"}>
-                          {c.available ? tr("พร้อมใช้งาน") : tr("ยังไม่ติดตั้ง")}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <CliVersionsPanel onError={showError} /></section><section hidden={settingsTab !== "folders"}>
+{settingsTab === "tools" && <section>
+                  <div className="settings-section-title"><h3>{tr("AI ที่ใช้กับแอปนี้")}</h3></div>
+                  <ConnectAi clis={clis} refreshClis={checkClis} />
+                  <p className="muted connect-keys">{tr("มี API key ของ OpenRouter, DeepSeek หรือ Groq?")} <button type="button" className="text-button" onClick={() => setSettingsTab("apikeys")}>{tr("ใส่ API key")}</button></p>
+                  <details className="settings-more"><summary>{tr("ใช้หลายบัญชีกับ AI ตัวเดียวกัน")}</summary><AccountsPanel wsId={activeWs || undefined} /></details>
+                  <details className="settings-more"><summary>{tr("เวอร์ชันของเครื่องมือ AI")}</summary><CliVersionsPanel onError={showError} /></details></section>}<section hidden={settingsTab !== "folders"}>
                   <div className="settings-section-title">
                     <h3>{tr("โฟลเดอร์โปรเจกต์")}</h3>
                   </div>

@@ -25,7 +25,7 @@ try {
   page.setDefaultTimeout(12000);
   const errors = [], sends = [], forks = [], sockets = new Map();
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-mode', 'code');
     localStorage.setItem('superai-canvas-layout-v2', 'tabs'); localStorage.setItem('superai-preview', 'false');
     window.copies = [];

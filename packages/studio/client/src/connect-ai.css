@@ -1,0 +1,47 @@
+/* Connecting an AI: one row, one button, and a track that fills while the app does the work. */
+#root .dialog.setup-dialog > .setup-guide { display: grid; gap: 18px; padding: 0; margin: 0; }
+#root .setup-language { justify-self: end; display: inline-flex; align-items: center; gap: 8px; margin-bottom: -4px; color: var(--dim); }
+#root .setup-language select { min-height: 32px; padding: 3px 10px; font-size: 13px; }
+#root .connect-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; }
+#root .connect-row { padding: 12px 14px 12px 16px; border-top: 1px solid var(--border); }
+#root .connect-row:first-child { border-top: 0; border-radius: 9px 9px 0 0; }
+#root .connect-row:last-child { border-radius: 0 0 9px 9px; }
+#root .connect-row.is-chosen, #root .connect-row.is-working { background: var(--surface); }
+#root .connect-main { display: flex; align-items: center; gap: 14px; min-height: 40px; }
+#root .connect-mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--raised); }
+#root .connect-mark svg { width: 19px; height: 19px; }
+#root .connect-name { flex: 1; min-width: 0; display: grid; gap: 1px; }
+#root .connect-name strong { font-size: 14px; font-weight: 600; }
+#root .connect-name small { font-size: 12px; line-height: 1.6; color: var(--dim); }
+#root .connect-ready { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--green); white-space: nowrap; }
+#root .connect-main > button { min-width: 104px; }
+#root .connect-progress { margin: 14px 0 6px 50px; display: grid; gap: 12px; justify-items: start; }
+#root .connect-progress > p { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.7; color: var(--text); }
+#root .connect-track { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; width: 100%; }
+#root .connect-track li { flex: 1; padding-top: 9px; font-size: 12px; color: var(--dim); position: relative; }
+#root .connect-track li::before, #root .connect-track li::after { content: ''; position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; }
+#root .connect-track li::before { width: 100%; background: var(--raised); }
+#root .connect-track li.done { color: var(--green); }
+#root .connect-track li.done::after { width: 100%; background: var(--accent); }
+#root .connect-track li.now { color: var(--text); font-weight: 500; }
+#root .connect-track li.now::after { width: 45%; background: var(--accent); animation: connect-fill 9s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes connect-fill { from { width: 4%; } to { width: 85%; } }
+@media (prefers-reduced-motion: reduce) { #root .connect-track li.now::after { animation: none; } }
+#root .connect-open { transform: rotate(180deg); }
+#root .connect-terminal { width: 100%; height: 240px; border: 1px solid var(--control-border); border-radius: 8px; overflow: hidden; }
+#root .connect-terminal > * { height: 100%; }
+#root .connect-problem { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px 50px; font-size: 13px; line-height: 1.7; color: var(--error); }
+#root .connect-loading { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: var(--dim); }
+#root .connect-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 14px 0 18px; font-size: 13px; }
+#root .setup-folder { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+#root .setup-folder label { flex: 1; min-width: 220px; display: grid; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+#root .setup-folder select { min-height: 38px; padding: 6px 12px; }
+/* Stays in sight when the window is short and the list scrolls. */
+#root .dialog .setup-guide-footer { position: sticky; bottom: -26px; z-index: 1; justify-content: space-between; margin: 4px 0 -26px; padding: 16px 0 22px; background: var(--base); }
+#root .setup-start { display: flex; align-items: center; gap: 14px; }
+#root .setup-start small { font-size: 12px; color: var(--dim); }
+@media (max-width: 640px) {
+  #root .connect-name small { display: none; }
+  #root .connect-progress, #root .connect-problem { margin-left: 0; }
+}
+#root .connect-answers { display: flex; flex-wrap: wrap; gap: 10px; }

@@ -1,55 +1,47 @@
 /* Compact controls, flat task surfaces, and one quiet reading canvas throughout the app. */
-#root .titlebar { background: #20201e; border-bottom-color: #ffffff08; }
+#root .titlebar { background: #191e25; border-bottom-color: #ffffff08; }
 #root .titlebar-project { display: none; }
 #root .brand-wordmark { opacity: .72; }
-#root .mode-switch { display: flex; align-items: center; gap: 2px; padding: 3px; border: 0; background: #30302e; border-radius: 8px; }
+#root .mode-switch { display: flex; align-items: center; gap: 2px; padding: 3px; border: 0; background: #262e38; border-radius: 8px; }
 #root .titlebar .mode-switch { top: 10px; }
 #root .mode-switch button { display: inline-flex; align-items: center; justify-content: center; width: 30px; min-width: 30px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 5px; color: var(--text-secondary); background: transparent; }
 #root .mode-switch button svg { width: 17px; height: 17px; color: inherit; }
 #root .mode-switch button:hover { background: #ffffff0a; color: var(--text); }
-#root .mode-switch button.active { background: #484845; color: #f5f4ef; box-shadow: none; }
+#root .mode-switch button.active { background: #384555; color: #f0f2f4; box-shadow: none; }
 #root .workspace-toolbar { min-height: 48px; border-bottom: 0; gap: 12px; padding: 0 24px; }
 #root .breadcrumb { gap: 8px; font-size: 12px; color: var(--text-secondary); }
 #root .breadcrumb > svg { color: var(--dim); }
 #root .breadcrumb .provider-badge { color: var(--dim); }
 #root .toolbar-actions { gap: 4px; }
-#root .toolbar-actions :is(.toolbar-button, .secondary.compact, .primary.compact) { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); box-shadow: none; }
-#root .toolbar-actions :is(.toolbar-button, .secondary.compact, .primary.compact) > span { display: none; }
-#root .toolbar-actions :is(.toolbar-button, .secondary.compact, .primary.compact):hover { background: var(--raised); color: var(--text); }
-#root .toolbar-actions :is(.toolbar-button.selected, .primary.compact) { background: var(--raised); color: var(--text); }
-#root .toolbar-actions button:disabled { background: transparent; color: var(--dim); opacity: .45; }
-#root .project-sidebar { width: 236px; min-width: 236px; background: #1d1d1b; border-right: 1px solid #2b2b27; }
+#root .project-sidebar { width: 236px; min-width: 236px; background: #161b22; border-right: 1px solid #212831; }
 #root .sidebar-top { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 4px; }
 #root .sidebar-primary-row { display: flex; align-items: center; gap: 4px; }
-#root .sidebar-new-session-btn { flex: 1; min-width: 0; min-height: 33px; padding: 6px 10px; display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; border-radius: 8px; background: #2b2a26; border: 1px solid #3f3d36; color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: none; }
-#root .sidebar-new-session-btn svg { color: var(--accent); flex-shrink: 0; }
-#root .sidebar-new-session-btn:hover { background: #35342e; border-color: #575246; color: #fff; }
 #root .sidebar-primary-row .icon-button, #root .new-project { width: 32px; min-width: 32px; height: 33px; min-height: 33px; margin: 0; padding: 0; border-radius: 8px; background: transparent; border: 1px solid transparent; color: var(--dim); display: inline-grid; place-items: center; box-shadow: none; }
 #root .sidebar-primary-row .icon-button:hover, #root .new-project:hover { background: var(--raised); color: var(--text); }
-#root .sidebar-search-row { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 9px; min-height: 30px; border-radius: 7px; background: #151513; border: 1px solid #292925; }
-#root .sidebar-search-row:focus-within { border-color: var(--control-border); background: #181816; }
+#root .sidebar-search-row { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 9px; min-height: 30px; border-radius: 7px; background: #101318; border: 1px solid #1f262f; }
+#root .sidebar-search-row:focus-within { border-color: var(--control-border); background: #12161c; }
 #root .project-search { flex: 1; min-width: 0; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 6px; color: var(--dim); }
 #root .project-search input { background: transparent; border: 0; padding: 4px 0; color: var(--text); font-size: 11.5px; outline: none; }
 #root .sidebar-search-row .favorite-filter { width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; border-radius: 5px; color: var(--dim); display: inline-grid; place-items: center; }
-#root .sidebar-search-row .favorite-filter[aria-pressed="true"] { color: var(--accent); background: #332e27; }
-#root .sidebar-heading { padding: 8px 14px 4px; color: #8c8b85; font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; }
+#root .sidebar-search-row .favorite-filter[aria-pressed="true"] { color: var(--accent); background: #242c36; }
+#root .sidebar-heading { padding: 8px 14px 4px; color: #76869b; font-size: 10.5px; font-weight: 500; letter-spacing: 0.02em; }
 #root .project-list { padding: 2px 8px 8px; }
 #root .project-group { margin-bottom: 3px; }
 #root .project-row { min-height: 32px; height: 32px; background: transparent; border: 0; border-radius: 7px; align-items: center; }
-#root .project-row.active { background: #272723; }
+#root .project-row.active { background: #1e242c; }
 #root .project-select { padding: 5px 7px; gap: 7px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 #root .project-row.active .project-select { color: var(--text); }
 #root .project-more { margin: 0 2px 0 0; opacity: 0.55; }
 #root .project-row:hover .project-more, #root .project-more:focus-visible { opacity: 1; }
-#root .project-sessions { margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid #2e2d29; gap: 2px; }
+#root .project-sessions { margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid #232a34; gap: 2px; }
 #root .sidebar-session { color: var(--text-secondary); min-height: 30px; padding: 5px 8px; border-radius: 6px; font-size: 11.5px; gap: 7px; }
-#root .sidebar-session.active { background: #2f2d27; color: #f2e5d7; box-shadow: inset 2px 0 0 var(--accent); }
-#root .sidebar-session-copy small { font-size: 9.5px; color: #8e8d87; line-height: 1.15; }
-#root .sidebar-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #181816; border-top: 1px solid #292925; padding: 8px 8px 10px; }
-#root .sidebar-bottom > button { min-height: 29px; padding: 4px 7px; gap: 6px; border-radius: 6px; font-weight: 400; font-size: 11px; color: var(--dim); background: #22221f; border: 1px solid #2d2d28; min-width: 0; overflow: hidden; }
+#root .sidebar-session.active { background: #222a34; color: #f2e5d7; box-shadow: inset 2px 0 0 var(--accent); }
+#root .sidebar-session-copy small { font-size: 9.5px; color: #78889d; line-height: 1.15; }
+#root .sidebar-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #12161c; border-top: 1px solid #1f262f; padding: 8px 8px 10px; }
+#root .sidebar-bottom > button { min-height: 29px; padding: 4px 7px; gap: 6px; border-radius: 6px; font-weight: 400; font-size: 11px; color: var(--dim); background: #1a2027; border: 1px solid #222933; min-width: 0; overflow: hidden; }
 #root .sidebar-bottom > button > svg { flex-shrink: 0; width: 13px; height: 13px; }
 #root .sidebar-bottom > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#root .sidebar-bottom > button:hover:not(:disabled) { background: var(--raised); color: var(--text); border-color: #3f3e38; }
+#root .sidebar-bottom > button:hover:not(:disabled) { background: var(--raised); color: var(--text); border-color: #303a47; }
 #root .sidebar-bottom > button:nth-child(5):last-child { grid-column: 1 / -1; }
 #root .session-folder-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 #root .session-folder-field > span { font-size: 12px; color: var(--text-secondary); }
@@ -59,16 +51,6 @@
 #root .workspace-welcome { width: 100%; max-width: 780px; padding: 40px 28px; }
 #root .workspace-welcome h2 { font-size: clamp(25px, 2.3vw, 32px); font-weight: 500; letter-spacing: -.02em; line-height: 1.5; }
 #root .workspace-welcome > p { color: var(--dim); font-size: 13px; line-height: 1.8; margin: 12px 0 28px; }
-#root .welcome-providers { gap: 6px; }
-#root .welcome-providers > button { min-height: 34px; border: 0; background: transparent; border-radius: 7px; padding: 7px 10px; font-size: 12px; }
-#root .welcome-providers > button:hover { background: var(--raised); }
-#root .welcome-providers > button[aria-pressed="true"] { background: var(--selected); border: 0; }
-#root .welcome-providers .provider-badge { font-size: 12px; }
-#root .welcome-providers small { font-size: 10px; color: var(--dim); }
-#root .welcome-workflows { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 20px; padding-top: 0; border-top: 0; }
-#root .welcome-workflows > button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--dim); font-size: 12px; }
-#root .welcome-workflows > button:hover { background: transparent; color: var(--text); }
-#root .welcome-workflows > button svg { color: inherit; }
 #root .canvas-heading { min-height: 38px; padding: 6px 24px; border-bottom: 0; }
 #root .canvas-heading h1, #root .team-config-summary { color: var(--dim); font-size: 12px; font-weight: 400; }
 #root .count-badge, #root .run-state, #root .chip { background: transparent; border-color: transparent; color: var(--dim); }
@@ -128,10 +110,6 @@
 #root .dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea),
 #root .team-settings :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { background: var(--surface); color: var(--text); border: 1px solid transparent; border-radius: 7px; }
 #root .dialog :is(input, select, textarea):hover, #root .team-settings :is(input, select, textarea):hover { border-color: var(--control-border); }
-#root .dialog .secondary, #root .team-settings .secondary { background: transparent; color: var(--text-secondary); border-color: transparent; }
-#root .dialog .secondary:hover, #root .team-settings .secondary:hover { background: var(--raised); color: var(--text); }
-#root .dialog .primary, #root .team-settings .primary { border: 0; background: #e2e0d8; color: #242422; box-shadow: none; }
-#root .dialog .primary:hover, #root .team-settings .primary:hover { background: #f0eee7; }
 #root .settings-nav { border-right: 0; padding-right: 8px; }
 #root .settings-nav button { font-weight: 400; background: transparent; }
 #root .settings-nav button[aria-current] { background: var(--raised); color: var(--text); }
@@ -172,9 +150,9 @@
 #root .usage-card h3 { font-size: 13px; font-weight: 500; }
 #root .usage-bar > span { background: var(--green); }
 #root .usage-bar > span.warn { background: var(--pending, #d4b97f); }
-#root .usage-bar > span.low { background: var(--error, #edb3a3); }
+#root .usage-bar > span.low { background: var(--error); }
 #root .usage-row-head b { color: var(--text-secondary); font-weight: 500; }
-#root .usage-row-head b.low { color: var(--error, #edb3a3); }
+#root .usage-row-head b.low { color: var(--error); }
 #root .usage-row-head b.warn { color: var(--pending, #d4b97f); }
 #root .usage-skeleton { background: var(--raised); animation: none; }
 #root .right-dock { border-left: 1px solid var(--border); background: var(--base); }
@@ -210,7 +188,6 @@
   #root .project-sidebar { width: 178px; min-width: 178px; }
   #root .workspace-toolbar { padding-inline: 10px; }
   #root .toolbar-actions { gap: 2px; }
-  #root .toolbar-actions :is(.toolbar-button, .secondary.compact, .primary.compact) { width: 30px; min-width: 30px; }
   #root .workspace-welcome { padding: 28px 18px; }
   #root .welcome-workflows { gap: 10px; }
   #root .session-chat-controls > .provider-badge > span { display: none; }

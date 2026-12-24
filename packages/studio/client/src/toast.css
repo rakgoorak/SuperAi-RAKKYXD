@@ -9,7 +9,7 @@
 }
 #root .work-canvas > .message-banner.error { background: var(--raised); border-color: var(--control-border); color: var(--text); }
 #root .work-canvas > .message-banner > svg { flex: none; margin-top: 3px; color: var(--success, #8fbf9f); }
-#root .work-canvas > .message-banner.error > svg { color: var(--error, #e08a76); }
+#root .work-canvas > .message-banner.error > svg { color: var(--error); }
 #root .work-canvas > .message-banner > span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 #root .work-canvas > .message-banner .banner-guidance { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
 #root .work-canvas > .message-banner .banner-guidance button { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--text); text-decoration: underline; font-size: 12px; }

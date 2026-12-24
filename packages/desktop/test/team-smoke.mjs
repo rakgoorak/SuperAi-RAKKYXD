@@ -36,7 +36,7 @@ try{
   let releaseFont;const fontHeld=new Promise(r=>releaseFont=r);let heldFont=false;
   await page.route('**/*.woff2',async route=>{if(!heldFont){heldFont=true;await fontHeld;}await route.continue();});
   await page.waitForSelector('.app-shell'); // Setup guide is covered by smoke.mjs.
-  await page.evaluate(() => localStorage.setItem('superai-setup-dismissed', '1'));
+  await page.evaluate(() => { localStorage.setItem('superai-setup-dismissed', '1'); localStorage.setItem('superai-tour-dismissed', '1'); });
   const reloaded=page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });releaseFont();await reloaded;await page.unroute('**/*.woff2');await page.waitForSelector('.app-shell');
  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.unmaximize();w.setContentSize(1100,760);});
  // page.evaluate has no timeout of its own; a stuck server must fail the step, not hang the job.
@@ -50,15 +50,22 @@ try{
  await page.route('**/api/cli-installs',route=>route.fulfill({json:jobs}));
  await page.route('**/api/clis/codex/install',route=>{attempt++;jobs=[{id:`fixture-${attempt}`,cliId:'codex',status:'running',log:'Fixture npm install'}];return route.fulfill({json:jobs[0]});});
  await page.route('**/api/cli-installs/*/cancel',route=>{jobs[0].status='cancelled';return route.fulfill({json:{success:true}});});
- await page.getByRole('button',{name:'สร้าง session',exact:true}).click();
- const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'ตรวจสอบอีกครั้ง',exact:true}).click();
- await dialog.getByRole('button',{name:'ติดตั้ง Codex',exact:true}).click();
- await dialog.getByRole('button',{name:'ยกเลิกการติดตั้ง',exact:true}).click();
- await dialog.getByRole('button',{name:'ติดตั้ง Codex',exact:true}).click();
+ await page.route('**/api/node/status',route=>route.fulfill({json:{installed:true,ready:true,version:'v24.0.0'}}));
+ await page.route('**/api/git/status',route=>route.fulfill({json:{required:false,installed:true}}));
+ await page.route('**/api/clis/codex/auth?**',route=>route.fulfill({json:{id:'codex',status:installed?'authenticated':'not-installed',note:'',checkedAt:Date.now(),loginCommand:''}}));
+ // Never the real sign-in of the computer the test runs on.
+ await page.route('**/api/clis/*/login',route=>route.fulfill({status:400,json:{error:'no sign-in in tests'}}));
+ await page.locator('.sidebar-connect').click();
+ const dialog=page.getByRole('dialog');const codex=dialog.locator('[data-provider="codex"]');
+ await codex.getByRole('button',{name:'เชื่อมต่อ ChatGPT (Codex)',exact:true}).click();
+ await codex.getByText('กำลังติดตั้ง ChatGPT (Codex)',{exact:true}).waitFor();
+ await codex.getByRole('button',{name:'ยกเลิก',exact:true}).click();
+ await codex.getByRole('button',{name:'เชื่อมต่อ ChatGPT (Codex)',exact:true}).click();
+ await codex.getByText('กำลังติดตั้ง ChatGPT (Codex)',{exact:true}).waitFor();
  installed=true;jobs[0].status='completed';
- await dialog.getByText('Codex · ติดตั้งสำเร็จ',{exact:true}).waitFor();
+ await codex.locator('.connect-ready').waitFor();
  assert.equal(attempt,2);passed.push('install, cancel, retry and refresh UI');
- await dialog.getByRole('button',{name:'ยกเลิก',exact:true}).click();
+ await dialog.getByRole('button',{name:'ปิดหน้าต่าง',exact:true}).click();
  steps.step('Agent team setup');
  await page.getByRole('navigation', { name: 'โหมดทำงาน' }).getByRole('button', { name: 'Agent', exact: true }).click();
  await page.getByRole('button', { name: 'ตั้งค่าทีม Agent', exact: true }).click();

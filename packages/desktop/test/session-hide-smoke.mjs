@@ -41,7 +41,7 @@ const check = (value, message) => {
 try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Bangkok', reducedMotion: 'reduce' });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(() => {localStorage.setItem('superai_locale', 'th'); 
     localStorage.setItem('superai-setup-dismissed', '1');
     localStorage.setItem('superai-mode', 'code');
     localStorage.setItem('superai-canvas-layout-v2', 'split');
@@ -122,7 +122,7 @@ try {
   // 1. All 3 sessions are visible initially
   const countBadge = page.locator('.canvas-heading .count-badge');
   await countBadge.waitFor({ state: 'visible' });
-  check((await countBadge.textContent())?.trim() === '3 session', 'Initial workspace canvas shows 3 sessions');
+  check((await countBadge.textContent())?.trim() === '3 ห้อง', 'Initial workspace canvas shows 3 sessions');
 
   const visibleCells = page.locator('.terminal-cell:not(.not-visible)');
   check((await visibleCells.count()) === 3, 'All 3 session panes are visible in the grid');
@@ -132,7 +132,7 @@ try {
   await hideBtn.waitFor({ state: 'visible' });
   await hideBtn.click();
 
-  check((await countBadge.textContent())?.trim() === '2 session', 'Count badge updates to 2 session after hiding 1 session');
+  check((await countBadge.textContent())?.trim() === '2 ห้อง', 'Count badge updates to 2 session after hiding 1 session');
   check((await visibleCells.count()) === 2, 'Only 2 session panes remain visible on the main canvas grid');
   check((await page.locator('.terminal-cell').count()) === 3, 'Hidden session pane stays mounted in DOM (.not-visible) so state is preserved');
 
@@ -153,7 +153,7 @@ try {
 
   // 5. Clicking the restore chip brings the 3rd session back to the grid
   await restoreChip.click();
-  check((await countBadge.textContent())?.trim() === '3 session', 'Clicking restore chip restores count to 3 session');
+  check((await countBadge.textContent())?.trim() === '3 ห้อง', 'Clicking restore chip restores count to 3 session');
   check((await visibleCells.count()) === 3, 'All 3 session panes are visible again after restoring');
 
   // 6. Also verify hiding via the delete confirmation dialog ("ซ่อนไว้ก่อน (ไม่ลบ)")
@@ -170,16 +170,16 @@ try {
   check((await visibleCells.count()) === 3, 'Clicking hidden session in left sidebar restores it to the canvas');
 
   // 7. Opening a new session switches selection to the newly created session (does not jump back to the first session)
-  await page.getByRole('button', { name: 'เปิด session ใหม่', exact: true }).click();
-  await page.getByRole('button', { name: 'เปิด 1 session', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิด 1 ห้อง', exact: true }).click();
   await page.locator('#session-sess-4.focused').waitFor({ state: 'visible' });
   const activeSidebar = page.locator('.sidebar-session.active');
   check(((await activeSidebar.textContent()) || '').includes('Claude Code'), 'Newly opened session becomes the active selected session instead of reverting to the first session');
 
   // 8. Opening a new session without selecting a project folder (general chat workspace)
-  await page.getByRole('button', { name: 'เปิด session ใหม่', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
   await page.getByRole('button', { name: 'คุยทั่วไปโดยไม่เลือกโฟลเดอร์', exact: true }).click();
-  await page.getByRole('button', { name: 'เปิด 1 session', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิด 1 ห้อง', exact: true }).click();
   await page.locator('#session-sess-5.focused').waitFor({ state: 'visible' });
   check(sessions.at(-1)?.wsId === 'general', 'Opening a session without selecting a folder spawns into general-chat workspace');
 

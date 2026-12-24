@@ -285,8 +285,8 @@ export class StudioServer {
         const context = req.body?.sessionId ? this.terminalManager.getSession(String(req.body.sessionId)) : undefined;
         if (req.body?.sessionId && (!context || context.agentType !== id)) throw new Error(tr("ไม่พบ session ของผู้ให้บริการนี้"));
         const accountId = accounts.resolve(id, context ? context.accountId || "system" : req.body?.accountId);
-        const workspace = this.workspaceRegistry.getWorkspace(String(context?.wsId || req.body?.wsId || ""));
-        if (!context && !workspace) throw new Error(tr("กรุณาเลือกโปรเจกต์ก่อนเข้าสู่ระบบ"));
+        // Signing in is not about any project: without one it runs in the general chat's own folder.
+        const workspace = this.workspaceRegistry.getWorkspace(String(context?.wsId || req.body?.wsId || "")) || (context ? undefined : this.quickChatWorkspace());
         const existing = this.terminalManager.listSessions().find((s) => s.agentType === id && s.accountId === accountId && s.status === "running" && (this.terminalManager.getSession(s.id)?.restart?.authOnly || id === "freebuff"));
         if (existing) return res.json({ id: existing.id });
         const launch = cliLaunch(id, LOGIN_ARGS[id]);
@@ -906,14 +906,9 @@ export class StudioServer {
       res.json(this.workspaceRegistry.getWorkspaces());
     });
 
-    // General chat uses an app-owned folder, never an arbitrary user project.
     this.app.post("/api/workspaces/quick-chat", (_req, res) => {
-      try {
-        const rootPath = path.join(path.dirname(this.sessionsFile), "general-chat");
-        fs.mkdirSync(rootPath, { recursive: true });
-        const existing = this.workspaceRegistry.getWorkspaces().find(ws => ws.rootPath === rootPath);
-        res.json(existing || this.workspaceRegistry.createWorkspace(tr("แชตทั่วไป"), rootPath));
-      } catch {
+      try { res.json(this.quickChatWorkspace()); }
+      catch {
         res.status(500).json({ error: tr("เตรียมพื้นที่แชตไม่ได้ กรุณาตรวจสิทธิ์เขียนและพื้นที่ว่าง แล้วลองส่งอีกครั้ง") });
       }
     });
@@ -1526,6 +1521,14 @@ export class StudioServer {
 
   public getClientDist(): string {
     return this.clientDistPath;
+  }
+
+  /** General chat uses an app-owned folder, never an arbitrary user project. */
+  private quickChatWorkspace() {
+    const rootPath = path.join(path.dirname(this.sessionsFile), "general-chat");
+    fs.mkdirSync(rootPath, { recursive: true });
+    return this.workspaceRegistry.getWorkspaces().find(ws => ws.rootPath === rootPath)
+      || this.workspaceRegistry.createWorkspace(tr("แชตทั่วไป"), rootPath);
   }
 
   public start(): Promise<void> {

@@ -20,7 +20,6 @@ export function AccountsPanel({ wsId }: { wsId?: string }) {
     finally { setBusy(false); }
   };
   return <div className="accounts-panel">
-    <div className="settings-section-title"><h3>{tr("บัญชี AI")}</h3></div>
     <p className="muted">{tr("เพิ่มบัญชีแล้วเลือกใช้ตอนเปิดห้องคุยหรือจัดทีม AI บัญชีเริ่มต้นใช้กับงานใหม่ ส่วนห้องเดิมยังใช้บัญชีเดิม")}</p>
     <p className="muted">{tr("โปรไฟล์ใหม่เริ่มด้วยการตั้งค่าและประวัติแยกกัน ต้องเข้าสู่ระบบและติดตั้ง Skills/Plugins ที่ต้องการในโปรไฟล์นั้น")}</p>
     {(error || problem) && <p role="alert">{problem || error}</p>}
@@ -50,6 +49,5 @@ export function AccountsPanel({ wsId }: { wsId?: string }) {
         <button className="secondary" disabled={busy || !names[group.provider]?.trim()}>{tr("เพิ่มบัญชี")}</button>
       </form>}
     </section>)}
-    {!wsId && <p className="muted">{tr("เลือกโปรเจกต์ก่อนกดเข้าสู่ระบบ")}</p>}
   </div>;
 }

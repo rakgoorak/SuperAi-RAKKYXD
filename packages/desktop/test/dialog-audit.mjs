@@ -65,7 +65,7 @@ try {
   // 1. SETUP GUIDE DIALOG (Fresh profile opens it automatically)
   steps.step('setup-guide');
   await resize(1280, 800);
-  const setupDialog = page.getByRole('dialog', { name: 'เริ่มต้นใช้งาน SuperAi' });
+  const setupDialog = page.getByRole('dialog', { name: 'เชื่อมต่อ AI' });
   await setupDialog.waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(outputDir, '01-setup-guide-normal.png') });
 
@@ -100,8 +100,8 @@ try {
   steps.step('session-dialog');
   // Click "+" in sidebar or open session
   await page.getByRole('button', { name: 'โปรเจกต์ทดสอบ UI Dialog', exact: true }).click();
-  await page.getByRole('button', { name: 'เปิด session ใหม่' }).click();
-  const sessionDialog = page.getByRole('dialog', { name: 'เปิด session ใหม่' });
+  await page.getByRole('button', { name: 'เปิดหลายห้อง' }).click();
+  const sessionDialog = page.getByRole('dialog', { name: 'เปิดหลายห้อง' });
   await sessionDialog.waitFor();
   await page.screenshot({ path: path.join(outputDir, '03-session-dialog-normal.png') });
   let sessionMetrics = await measureElement('.dialog');

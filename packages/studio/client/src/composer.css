@@ -257,7 +257,7 @@
 
 /* Native pieces: dark option lists where the OS ignores color-scheme, and no drag-resize grip on the
    composers (Code has its own expand button; the grip looked like a stray mark in the corner). */
-#root select option { background: #2b2b28; color: var(--text); }
+#root select option { background: #212832; color: var(--text); }
 #root .composer-area textarea { resize: none; }
 
 /* Settings: give "เวอร์ชัน CLI" its own section instead of touching the CLI table above it. */

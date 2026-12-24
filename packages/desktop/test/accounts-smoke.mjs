@@ -29,7 +29,7 @@ try {
   const ws = await request('/api/workspaces', { name: 'ทดสอบหลายบัญชี', rootPath: data });
   await page.getByRole('button', { name: 'ทดสอบหลายบัญชี', exact: true }).click();
   await page.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
-  await page.getByRole('button', { name: 'บัญชี AI', exact: true }).click();
+  await page.getByText('ใช้หลายบัญชีกับ AI ตัวเดียวกัน', { exact: true }).click();
   await page.locator('.accounts-panel').waitFor();
   await page.screenshot({ path: path.join(output, 'accounts-before.png') });
   const codex = page.locator('.account-provider').filter({ has: page.getByRole('heading', { name: 'ChatGPT (Codex)', exact: true }) });
@@ -74,7 +74,7 @@ try {
   await page.getByRole('button', { name: 'Model และ Effort', exact: true }).click();
   assert.equal(await page.locator('.provider-defaults .account-picker').count(), 0);
   await page.getByRole('button', { name: 'เสร็จแล้ว', exact: true }).click();
-  await page.getByRole('button', { name: 'สร้าง session', exact: true }).click();
+  await page.getByRole('button', { name: 'เปิดหลายห้อง', exact: true }).click();
   await page.locator('.cli-option').filter({ hasText: 'Codex' }).click();
   // One account: nothing to choose, so no picker.
   assert.equal(await page.locator('.session-model .account-picker').count(), 0);

@@ -3,14 +3,14 @@
 .visual-diff-viewer {
   display: flex;
   flex-direction: column;
-  background: #161614;
-  border: 1px solid #30302c;
+  background: #111419;
+  border: 1px solid #252d37;
   border-radius: 8px;
   overflow: hidden;
   font-family: Consolas, 'Fira Code', 'Cascadia Code', monospace;
   font-size: 12px;
   line-height: 1.6;
-  color: #d4d4d0;
+  color: #cbd1d9;
   height: 100%;
   min-height: 440px;
 }
@@ -23,8 +23,8 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 14px;
-  background: #21211e;
-  border-bottom: 1px solid #30302c;
+  background: #191f26;
+  border-bottom: 1px solid #252d37;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -44,7 +44,7 @@
 
 .diff-file-name {
   font-weight: 600;
-  color: #f0f0eb;
+  color: #ebedf0;
   font-size: 13px;
   font-family: Consolas, monospace;
   max-width: 260px;
@@ -100,8 +100,8 @@
 /* Button Group / Mode Switcher */
 .diff-btn-group {
   display: inline-flex;
-  background: #181816;
-  border: 1px solid #30302c;
+  background: #12161c;
+  border: 1px solid #252d37;
   border-radius: 6px;
   overflow: hidden;
 }
@@ -112,7 +112,7 @@
   gap: 5px;
   padding: 4px 10px;
   font-size: 11px;
-  color: #9c9a92;
+  color: #8695a8;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -121,13 +121,13 @@
 }
 
 .diff-btn-group-item:hover {
-  color: #e5e5e0;
-  background: #252522;
+  color: #dee2e7;
+  background: #1c232b;
 }
 
 .diff-btn-group-item.active {
-  background: #30302c;
-  color: #f5f5f0;
+  background: #252d37;
+  color: #f1f2f4;
   font-weight: 500;
 }
 
@@ -138,9 +138,9 @@
   gap: 5px;
   padding: 4px 10px;
   font-size: 11px;
-  color: #d4d4d0;
-  background: #2a2a26;
-  border: 1px solid #3d3d38;
+  color: #cbd1d9;
+  background: #202730;
+  border: 1px solid #2f3946;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -148,8 +148,8 @@
 }
 
 .diff-btn:hover:not(:disabled) {
-  background: #363632;
-  border-color: #52524b;
+  background: #2a333e;
+  border-color: #3f4c5e;
   color: #fff;
 }
 
@@ -202,9 +202,9 @@
 }
 
 .diff-btn-secondary {
-  background: #232320;
-  color: #9c9a92;
-  border: 1px solid #3d3d38;
+  background: #1b2128;
+  color: #8695a8;
+  border: 1px solid #2f3946;
   padding: 3px 8px;
   font-size: 11px;
   border-radius: 4px;
@@ -212,8 +212,8 @@
 }
 
 .diff-btn-secondary:hover:not(:disabled) {
-  background: #2d2d29;
-  color: #d4d4d0;
+  background: #222a34;
+  color: #cbd1d9;
 }
 
 /* Diff Viewport Container */
@@ -223,7 +223,7 @@
   display: flex;
   min-height: 350px;
   max-height: 60vh;
-  background: #161614;
+  background: #111419;
   overflow: hidden;
 }
 
@@ -243,16 +243,16 @@
 }
 
 .diff-split-pane:first-child {
-  border-right: 1px solid #30302c;
+  border-right: 1px solid #252d37;
 }
 
 .diff-pane-header {
   padding: 5px 12px;
-  background: #1a1a18;
-  border-bottom: 1px solid #282824;
+  background: #14181e;
+  border-bottom: 1px solid #1e252e;
   font-size: 11px;
   font-weight: 500;
-  color: #8c8b85;
+  color: #76869b;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   user-select: none;
@@ -291,7 +291,7 @@
 
 .diff-row-unchanged {
   background: transparent;
-  color: #d4d4d0;
+  color: #cbd1d9;
 }
 
 .diff-row-delete {
@@ -305,7 +305,7 @@
 }
 
 .diff-row-empty {
-  background: #131311;
+  background: #0e1216;
   background-image: repeating-linear-gradient(
     -45deg,
     rgba(255, 255, 255, 0.015),
@@ -322,13 +322,13 @@
   width: 42px;
   min-width: 42px;
   max-width: 42px;
-  background: #1a1a18;
-  color: #6e6d68;
+  background: #14181e;
+  color: #5a697c;
   text-align: right;
   padding-right: 8px;
   user-select: none;
   font-size: 11px;
-  border-right: 1px solid #282825;
+  border-right: 1px solid #1f252e;
   flex-shrink: 0;
   position: sticky;
   left: 0;
@@ -342,7 +342,7 @@
 
 .diff-line-num-new {
   left: 42px;
-  border-left: 1px solid #232320;
+  border-left: 1px solid #1b2128;
 }
 
 /* Change Marker */
@@ -385,7 +385,7 @@
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: #797872;
+  color: #637388;
   font-size: 13px;
   font-style: italic;
   width: 100%;
@@ -400,18 +400,18 @@
 
 .diff-scroll-pane::-webkit-scrollbar-track,
 .diff-inline-container::-webkit-scrollbar-track {
-  background: #181816;
+  background: #12161c;
 }
 
 .diff-scroll-pane::-webkit-scrollbar-thumb,
 .diff-inline-container::-webkit-scrollbar-thumb {
-  background: #30302c;
+  background: #252d37;
   border-radius: 4px;
 }
 
 .diff-scroll-pane::-webkit-scrollbar-thumb:hover,
 .diff-inline-container::-webkit-scrollbar-thumb:hover {
-  background: #44443e;
+  background: #343f4e;
 }
 
 /* Changes Dialog Enhancements */
@@ -433,11 +433,11 @@
 
 /* Review by section */
 .diff-hunks { display: grid; gap: 10px; padding: 12px; overflow: auto; }
-.diff-hunk { border: 1px solid var(--border, #3a3a35); border-radius: 8px; overflow: hidden; }
-.diff-hunk header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #23231f; }
-.diff-hunk header code { color: var(--dim, #a3a29b); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-hunk { border: 1px solid var(--border, #2c3643); border-radius: 8px; overflow: hidden; }
+.diff-hunk header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #1a2028; }
+.diff-hunk header code { color: var(--dim, #909dae); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-hunk-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .diff-hunk pre { margin: 0; padding: 8px 10px; font-size: 12px; line-height: 1.5; overflow-x: auto; }
 .diff-hunk pre .add { display: block; background: rgb(46 160 67 / 15%); }
 .diff-hunk pre .del { display: block; background: rgb(248 81 73 / 15%); }
-.diff-hunks-done { color: var(--dim, #a3a29b); font-size: 13px; margin: 4px 2px; }
+.diff-hunks-done { color: var(--dim, #909dae); font-size: 13px; margin: 4px 2px; }
