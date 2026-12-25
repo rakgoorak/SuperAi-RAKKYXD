@@ -3,6 +3,7 @@
 // before Windows / macOS flush it; the next start then could not read it and saved an empty list over it.
 import fs from "node:fs";
 import path from "node:path";
+import { tr } from "./i18n.js";
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -11,10 +12,10 @@ const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(
  * and ext4): after a crash the file is either the old version or the new one, never half of each.
  * backup: also keep the previous version as `<file>.bak`.
  */
-export function writeFileSafely(file: string, data: string | Buffer, options: { backup?: boolean } = {}) {
+export function writeFileSafely(file: string, data: string | Buffer, options: { backup?: boolean; mode?: number } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
-  const fd = fs.openSync(temp, "w");
+  const fd = fs.openSync(temp, "w", options.mode);
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   if (options.backup) try { fs.copyFileSync(file, `${file}.bak`); } catch { /* no previous version yet */ }
   // Windows: an antivirus or indexer can hold the file for a moment.
@@ -31,16 +32,28 @@ export function writeFileSafely(file: string, data: string | Buffer, options: { 
  * Read a JSON file written by writeFileSafely, falling back to its `.bak`. A file that exists but
  * cannot be read is kept aside as `<file>.broken-<time>` (so it is not saved over) and undefined is
  * returned only when neither copy is readable. `missing` tells a first start from a damaged file.
+ * valid: a file that parses but fails this check counts as damaged too.
  */
-export function readJsonSafely(file: string): { value?: unknown; missing: boolean; recovered: boolean } {
+export function readJsonSafely(file: string, valid: (value: unknown) => boolean = () => true): { value?: unknown; missing: boolean; recovered: boolean } {
   let missing = true;
   for (const [index, candidate] of [file, `${file}.bak`].entries()) {
     let text: string;
     try { text = fs.readFileSync(candidate, "utf8"); } catch { continue; }
     missing = false;
-    try { return { value: JSON.parse(text), missing: false, recovered: index > 0 }; } catch {
+    try {
+      const value: unknown = JSON.parse(text);
+      if (!valid(value)) throw new Error("unexpected content");
+      return { value, missing: false, recovered: index > 0 };
+    } catch {
       if (index === 0) try { fs.copyFileSync(candidate, `${file}.broken-${Date.now()}`); } catch {}
     }
   }
   return { missing, recovered: false };
+}
+
+/** The message shown once after a damaged file was found at start-up. */
+export function damagedNotice(what: string, file: string, recovered: boolean): string {
+  return recovered
+    ? tr`ไฟล์${what}เสียหาย แอปกู้จากสำเนาก่อนหน้าให้แล้ว (ไฟล์เดิมเก็บไว้ที่ ${file}.broken-…)`
+    : tr`ไฟล์${what}เสียหายและไม่มีสำเนาให้กู้ แอปจึงเริ่มใหม่ (ไฟล์เดิมเก็บไว้ที่ ${file}.broken-…)`;
 }

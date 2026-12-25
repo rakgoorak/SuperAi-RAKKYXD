@@ -1,8 +1,9 @@
-import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, ClipboardItem, nativeImage, nativeTheme, Notification, Tray, Menu, systemPreferences, desktopCapturer } from "electron";
+import { app, BrowserWindow, ipcMain, shell, dialog, clipboard, ClipboardItem, nativeImage, nativeTheme, Notification, Tray, Menu, powerMonitor, session, systemPreferences, desktopCapturer } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import os from "node:os";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BrowserController } from "./browser.mjs";
 import { createBrowserAutomation } from "./browser-automation.mjs";
@@ -13,6 +14,7 @@ import { Updater, STORE_URL } from "./updater.mjs";
 import { ClientBundleUpdater } from "./client-updater.mjs";
 import { UsagePing } from "./usage.mjs";
 import { createTrayController } from './tray.mjs';
+import { createExitGuard } from './exit-guard.mjs';
 import { tr } from './i18n.mjs';
 import { createQuickAsk, keyLabel } from "./quick-ask.mjs";
 prepareDesktopPath();
@@ -70,17 +72,21 @@ const sanitizeLog = (str) => {
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, "$1***[REDACTED]")
     .replace(/((?:password|token|secret|apiKey|api_key)["']?\s*[:=]\s*["'])([^"']{4,})(["'])/gi, "$1***[REDACTED]$3");
 };
-const log = async (text) => {
+const logFile = path.join(process.env.SUPERAI_DATA_DIR || path.join(os.homedir(), ".opencode-multi"), "desktop.log");
+const LOG_LIMIT = 5 * 1024 * 1024;
+let logging = Promise.resolve();
+const log = (text) => logging = logging.then(async () => {
   try {
-    const dir = path.join(os.homedir(), ".opencode-multi");
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.appendFile(
-      path.join(dir, "desktop.log"),
-      `[${new Date().toISOString()}] ${sanitizeLog(text)}\n`,
-      { mode: 0o600 }
-    );
+    await fs.mkdir(path.dirname(logFile), { recursive: true, mode: 0o700 });
+    // One older file is kept, so the log never grows past twice the limit.
+    const size = await fs.stat(logFile).then((stat) => stat.size, () => 0);
+    if (size > LOG_LIMIT) await fs.rename(logFile, `${logFile}.old`);
+    await fs.appendFile(logFile, `[${new Date().toISOString()}] ${sanitizeLog(text).slice(0, 20_000)}\n`, { mode: 0o600 });
   } catch {}
-};
+});
+// Every room runs in this process: one failed request must not take the others down with it.
+process.on("unhandledRejection", (reason) => log(`Unhandled rejection: ${reason?.stack || reason}`));
+process.on("uncaughtException", (error) => log(`Uncaught exception: ${error?.stack || error}`));
 function trusted(event) {
   if (
     !window ||
@@ -215,6 +221,7 @@ function applyUpdate() {
       try {
         const state = await updater.install();
         await log(`Installing update ${state.latestVersion}`);
+        exitGuard.allow();
         setTimeout(() => app.quit(), 300);
         return state;
       } catch (error) {
@@ -375,6 +382,72 @@ ipcMain.handle("credentials:forget", async (e, service) => {
     return { success: false, error: tr("ลืมข้อมูลไม่สำเร็จ กรุณาตรวจคลัง credential ของระบบ") };
   }
 });
+const exitGuard = createExitGuard({
+  // Tests close the app themselves and have nobody to answer.
+  busy: () => (process.env.SUPERAI_TEST_MODE && !process.env.SUPERAI_TEST_EXIT) || applying || !window ? [] : server?.busy() || [],
+  ask: async (work) => {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    const names = work.slice(0, 5).map((name) => `• ${name}`).join("\n") + (work.length > 5 ? "\n…" : "");
+    const { response } = await dialog.showMessageBox(window, {
+      type: "warning",
+      title: "SuperAi & RAKKYXD",
+      message: tr("AI ยังทำงานอยู่ ออกจากโปรแกรมเลยไหม?"),
+      detail: tr`ถ้าออกตอนนี้ งานเหล่านี้จะหยุดกลางคัน:\n${names}`,
+      buttons: [tr("ทำงานต่อ"), tr("ออกจากโปรแกรม")],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return response === 1;
+  },
+  quit: () => app.quit(),
+});
+/** The page's process died or hangs: bring the same page back. The rooms run on in this process. */
+function keepPageAlive(target) {
+  let restarts = [];
+  target.webContents.on("render-process-gone", async (_event, details) => {
+    await log(`Window process gone: ${details.reason} (${details.exitCode})`);
+    if (details.reason === "clean-exit" || target.isDestroyed()) return;
+    restarts = [...restarts.filter((at) => Date.now() - at < 5 * 60_000), Date.now()];
+    if (restarts.length > 3) {
+      const { response } = await dialog.showMessageBox(target, {
+        type: "error",
+        title: "SuperAi & RAKKYXD",
+        message: tr("หน้าจอของโปรแกรมหยุดทำงานหลายครั้งติดกัน"),
+        detail: tr`งานของ AI ยังทำอยู่เบื้องหลัง (สาเหตุ: ${details.reason})`,
+        buttons: [tr("เปิดหน้าจอใหม่"), tr("ออกจากโปรแกรม")],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (response === 1) return app.quit();
+      restarts = [];
+    }
+    if (!target.isDestroyed()) target.webContents.reload();
+  });
+  let asking = null;
+  target.on("unresponsive", async () => {
+    if (asking || process.env.SUPERAI_TEST_MODE) return;
+    await log("Window does not respond");
+    asking = new AbortController();
+    const { response } = await dialog.showMessageBox(target, {
+      type: "warning",
+      title: "SuperAi & RAKKYXD",
+      message: tr("หน้าจอไม่ตอบสนอง"),
+      detail: tr("รอต่อได้ หรือโหลดหน้าจอใหม่ งานของ AI ยังทำอยู่เบื้องหลัง"),
+      buttons: [tr("รอต่อ"), tr("โหลดหน้าจอใหม่")],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      signal: asking.signal,
+    });
+    asking = null;
+    // A hung page cannot reload itself: end its process, which brings it back above.
+    if (response === 1 && !target.isDestroyed()) target.webContents.forcefullyCrashRenderer();
+  });
+  target.on("responsive", () => asking?.abort());
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => {
@@ -388,7 +461,7 @@ else {
     // The UI is dark-only; without this Windows draws <select> popups and scrollbars in the light OS theme.
     nativeTheme.themeSource = "dark";
     try {
-      const { StudioServer } = await import(
+      const { StudioServer, ACCESS_COOKIE } = await import(
         pathToFileURL(path.resolve(directory, "../studio/dist/StudioServer.js"))
           .href
       );
@@ -398,6 +471,8 @@ else {
       const lastPort = await fs.readFile(portFile, "utf8").then((t) => Number(JSON.parse(t).port)).catch(() => 0);
       const ports = Array.from({ length: 12 }, (_, i) => 3888 + i);
       if (ports.includes(lastPort)) ports.unshift(...ports.splice(ports.indexOf(lastPort), 1));
+      // Only this window may use the app's server: other pages and programs on this computer do not know the key.
+      const accessKey = randomBytes(32).toString("hex");
       for (const port of ports) {
         const candidate = new StudioServer({
           port,
@@ -411,6 +486,7 @@ else {
             ? path.join(process.env.SUPERAI_DATA_DIR, "workspaces.json")
             : undefined,
           clientDist: clientUpdater.getActiveDist(),
+          accessKey,
         });
         try {
           await candidate.start();
@@ -447,6 +523,10 @@ else {
           sandbox: true,
         },
       });
+      keepPageAlive(window);
+      // The computer is shutting down: nothing may hold it up.
+      window.on("session-end", () => exitGuard.allow());
+      powerMonitor.on("shutdown", () => exitGuard.allow());
       browser = new BrowserController(window);
       computer = createComputerControl({
         settingsFile: path.join(app.getPath("userData"), "computer-use.json"),
@@ -492,6 +572,10 @@ else {
         window = null;
         if (!app.isQuitting) app.quit();
       });
+      await window.webContents.session.cookies.set({ url: appUrl, name: ACCESS_COOKIE, value: accessKey, httpOnly: true, sameSite: "strict" });
+      // And the side browser, which the AI drives, cannot open the app inside itself.
+      const { isAppAddress } = await import("../studio/dist/BrowserTools.js");
+      session.fromPartition("persist:superai-preview").webRequest.onBeforeRequest((details, done) => done({ cancel: isAppAddress(details.url) }));
       await window.loadURL(appUrl).catch((error) => {
         // A reload (Ctrl+R, the error screen's reload button) before the first load finished
         // replaces it and rejects this promise with ERR_ABORTED. The page is fine: never show
@@ -553,6 +637,7 @@ else {
   let installedOnQuit = false;
   app.on("will-quit", () => quick?.unregister());
   app.on("before-quit", (event) => {
+    if (exitGuard.holds(event)) return;
     // Like Claude Desktop: a downloaded update installs quietly when the app exits; it opens on the new version next time.
     if (!installedOnQuit && !applying && updater.state.status === "ready" && updater.packaged && !updater.storeManaged && !process.env.SUPERAI_TEST_MODE) {
       installedOnQuit = true;

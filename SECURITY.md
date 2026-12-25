@@ -4,14 +4,15 @@
 
 **SuperAi & RAKKYXD** is built with a **local-first and privacy-focused** philosophy:
 
-1. **No External Telemetry / Key Snooping**:
-   * API keys, session tokens, and passwords remain strictly on your local machine.
+1. **Your keys and chats stay yours**:
+   * API keys are stored encrypted on your computer and sent only to the provider they belong to.
    * Credentials are stored encrypted using system-level secure storage.
-   * SuperAi operates zero third-party telemetry servers or tracking beacons.
+   * Nothing is sent to us, except an anonymous usage count if you allow it. See [PRIVACY.md](PRIVACY.md).
 2. **Local AI Execution & Sandboxing**:
    * All file operations and shell commands executed by AI agents run locally under your user permissions.
    * Dangerous commands and tool invocations require user approval through the **Tool Permission** system (`auto`, `ask`, `read`, `edit`).
-   * Project access is restricted to the specific folder directories you open and trust.
+   * The app's local server accepts only the app's own window.
+   * Chats with an API provider work inside the project folder. The AI CLIs (Claude Code, Codex and others) follow their own sandbox and the permission you choose for the chat.
 
 ---
 
@@ -21,8 +22,8 @@ We actively maintain and provide security patches for the following versions:
 
 | Version | Supported |
 | :--- | :---: |
-| 1.0.x (Latest Release) | ✅ |
-| < 1.0.0 | ❌ |
+| Latest release | ✅ |
+| Older releases | ❌ (the app updates itself) |
 
 ---
 

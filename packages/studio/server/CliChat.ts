@@ -1,5 +1,5 @@
 import { accounts } from "./Accounts.js";
-import { checkpointChanges, checkpointChangesAsync, createCheckpoint, createCheckpointAsync, restoreCheckpoint, restoreCheckpointAsync, type Checkpoint, type CheckpointFile } from "./Checkpoints.js";
+import { checkpointChangesAsync, createCheckpoint, createCheckpointAsync, restoreCheckpointAsync, type Checkpoint, type CheckpointFile } from "./Checkpoints.js";
 import { cleanAnswers, describeChoices, fromAskUserQuestion, questionRules, takeQuestions, type ClarifyAnswer, type ClarifyQuestion } from "./Questions.js";
 import { openCodeNoAnswer, openCodePermissionEnv } from "./OpenCodePermissions.js";
 import { spawn, execFile, type ChildProcess, type SpawnOptions } from "node:child_process";
@@ -18,10 +18,12 @@ import type { ResponseStyle } from './ResponseStyle.js';
 import { cloudKeys, isCloud } from './CloudKeys.js';
 import { runApiConversation } from './ApiConversation.js';
 import { codexSandboxArgs } from './CodexSandbox.js';
-import { BROWSER_MCP, READ_ONLY_BROWSER_TOOLS, antigravityBrowserArgs, claudeBrowserArgs, cleanupAntigravityBrowserConfig, cleanupAntigravityBrowserConfigs, codexBrowserArgs, withOpenCodeBrowser } from './BrowserTools.js';
+import { BROWSER_MCP, READ_ONLY_BROWSER_TOOLS, browserToolsFor, type BrowserAccess, antigravityBrowserArgs, claudeBrowserArgs, cleanupAntigravityBrowserConfig, cleanupAntigravityBrowserConfigs, codexBrowserArgs, withOpenCodeBrowser } from './BrowserTools.js';
 import type { LLMProvider } from '@superai-rakkyxd/core';
 import { tr } from './i18n.js';
 import { writeFileSafely, readJsonSafely } from './SafeFile.js';
+import { onEnded } from './ProcessEnd.js';
+import { systemProgram } from './SystemPrograms.js';
 
 // Chat view for Code sessions: each message runs the CLI headless with its JSON event stream and
 // resumes the same conversation, so the client can draw messages and tool calls instead of a TUI.
@@ -30,6 +32,22 @@ export const CHAT_CLIS = ["claude-code", "codex", "antigravity", "opencode"];
 const NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", antigravity: "Antigravity", opencode: "OpenCode" };
 // History kept per chat (on screen and on disk); the CLI keeps the full conversation itself.
 const MAX_ITEMS = 400;
+// What the user and the AI said is kept much longer than the steps (tool calls) in between.
+const MAX_MESSAGES = 2000;
+/** Shorten a long history in place: the oldest steps go first, a message only past MAX_MESSAGES. */
+export function trimHistory(items: ChatItem[]) {
+  if (items.length <= MAX_ITEMS) return;
+  const isMessage = (item: ChatItem) => item.kind === "user" || item.kind === "assistant" || item.kind === "question" || item.id === TRIMMED_ID;
+  let extra = items.length - MAX_ITEMS, messages = items.filter(isMessage).length - MAX_MESSAGES, removed = false;
+  for (let i = 0; i < items.length && (extra > 0 || messages > 0);) {
+    const message = isMessage(items[i]);
+    if (items[i].id === TRIMMED_ID || (message ? messages <= 0 : extra <= 0)) { i++; continue; }
+    items.splice(i, 1); extra--; removed = true;
+    if (message) messages--;
+  }
+  if (removed && items[0]?.id !== TRIMMED_ID) items.unshift({ id: TRIMMED_ID, kind: "notice", text: tr("แชตนี้ยาวมาก ขั้นตอนเก่าบางส่วนจึงไม่แสดงแล้ว ข้อความที่คุยกันยังอยู่ครบ"), at: items[0]?.at ?? Date.now() });
+}
+const TRIMMED_ID = "history-trimmed";
 // Windows limits a command line to 32,767 characters; agy only takes the prompt as an argument.
 const MAX_PROMPT = 20000;
 const TASK_PROGRESS = "[Task progress]\nIf you use a task list, keep it aligned with the work: update it with your native task tool when a task starts, completes, or the scope changes, and reconcile it before your final response. Mark tasks complete only after checking their acceptance criteria; explain unfinished work and blockers. Do not infer completion from tool-call counts.";
@@ -449,11 +467,12 @@ export function chatParser(agent: string, prefix: string, options: ChatParserOpt
  */
 /** Claude Code tools preapproved by the legacy read/edit/auto modes. */
 /** OpenCode's config for a chat: the temp-folder rule for headless runs, and the app's browser tools. */
-function openCodeEnv(existing: string | undefined, headless: boolean, chatId = ""): Record<string, string> {
+function openCodeEnv(existing: string | undefined, headless: boolean, chatId = "", access: BrowserAccess = "all"): Record<string, string> {
   const base = headless ? openCodePermissionEnv(existing).OPENCODE_CONFIG_CONTENT ?? existing : existing;
-  const config = withOpenCodeBrowser(base, chatId);
+  const config = withOpenCodeBrowser(base, chatId, access);
   return config ? { OPENCODE_CONFIG_CONTENT: config } : {};
 }
+const browserAccess = (permission: ChatPermission | undefined): BrowserAccess => permission === "read" ? "read" : permission === "ask" ? "ask" : "all";
 export const WEB_TOOLS = "WebSearch,WebFetch";
 /** Tools Claude may use without asking, per permission: web reading always, the app's browser panel too when it exists. */
 function claudeAllowed(permission: ChatPermission, browser: boolean): string {
@@ -479,7 +498,7 @@ export function chatArguments(agent: string, o: { prompt: string; conversationId
       // `-p` cannot ask for approval, so anything not allowed here is refused. Web search/fetch only
       // read, so every mode gets them; "auto" also runs commands.
       ...claudePermissionArgs(permission),
-      ...claudeBrowserArgs(o.chatId),
+      ...claudeBrowserArgs(o.chatId, permission === "read" ? "read" : "all"),
     ];
   if (agent === "opencode")
     return [
@@ -517,7 +536,7 @@ export function chatArguments(agent: string, o: { prompt: string; conversationId
       ...(permission === 'approve_all' ? ['--mode', 'accept-edits', '--dangerously-skip-permissions'] : permission === "read" ? ["--mode", "plan"]
         : permission === "edit" ? ["--mode", "accept-edits"]
           : ["--mode", "accept-edits", "--sandbox", "--dangerously-skip-permissions"]),
-      ...antigravityBrowserArgs(o.chatId),
+      ...antigravityBrowserArgs(o.chatId, browserAccess(permission)),
       "--output-format", "stream-json",
       `--print=${o.prompt}`,
     ];
@@ -539,9 +558,9 @@ export function claudeLiveArguments(o: { conversationId?: string; model?: string
     ...(o.conversationId ? ["--resume", o.conversationId] : []),
     ...modelEffortArgs("claude-code", o.model, o.effort),
     ...(permission === 'ask'
-      ? ['--permission-mode', 'default', ...(hasBrowser ? ['--allowedTools', `mcp__${BROWSER_MCP}`] : [])]
+      ? ['--permission-mode', 'default', ...(hasBrowser ? ['--allowedTools', browserToolsFor('ask').map((t) => `mcp__${BROWSER_MCP}__${t.name}`).join(',')] : [])]
       : claudePermissionArgs(permission)),
-    ...claudeBrowserArgs(o.chatId),
+    ...claudeBrowserArgs(o.chatId, permission === "read" ? "read" : "all"),
     // Anything else Claude wants to use comes to us as a can_use_tool request instead of being refused.
     "--permission-prompt-tool", "stdio",
     ...(o.systemPrompt ? ["--append-system-prompt", o.systemPrompt] : []),
@@ -567,7 +586,7 @@ interface Chat extends Omit<ChatSnapshot, "queued"> {
   seed?: string; turns: number; /** Files just before the last Rewind, for Undo. */ lastRewind?: Checkpoint; proc?: ChildProcess; cancelled?: boolean; /** Stopped to take a new message (Enter while answering). */ interrupting?: boolean;
   /** True while creating an async pre-turn git checkpoint before spawning the CLI. */ preparing?: boolean;
   cancelPreparing?: () => void;
-  wait?: () => void; listeners: Set<(m: ChatMessage) => void>; saveTimer?: NodeJS.Timeout; queue: QueuedRequest[];
+  wait?: () => void; listeners: Set<(m: ChatMessage) => void>; saveTimer?: NodeJS.Timeout; saveFailed?: boolean; queue: QueuedRequest[];
   live?: LiveClaude; permissions: Map<string, PendingPermission>; /** Tools the user allowed for the rest of this chat. */ alwaysAllowed: Set<string>;
   /** Claude's AskUserQuestion calls waiting for the user's choices. */ asks: Map<string, { live: LiveClaude; itemId: string }>;
   /** Project context already in this conversation (CLIs other than the live Claude get it once). */ contextKey?: string;
@@ -608,6 +627,8 @@ export class CliChatManager {
         if (Array.isArray(saved.items)) chat.items = saved.items.map((i: ChatItem) => i.kind === "tool" && i.status === "running" ? { ...i, status: "failed" } : i.kind === 'permission' && i.status === 'pending' ? { ...i, status: 'expired' } : i.kind === 'question' && i.status === 'waiting' && i.requestId ? { ...i, status: 'expired' } : i);
         if (typeof saved.conversationId === "string" && saved.conversationId) chat.conversationId = saved.conversationId;
         chat.turns = Number(saved.turns) || 0;
+        // Messages that were waiting when the app closed: shown again, sent when the user says so.
+        if (Array.isArray(saved.queue)) chat.queue = saved.queue.filter((q: any) => typeof q?.id === "string" && typeof q.text === "string" && typeof q.request?.text === "string" && typeof q.request.cwd === "string" && typeof q.request.agent === "string");
         if (typeof saved.seed === 'string') chat.seed = saved.seed;
         if (typeof saved.contextKey === 'string') chat.contextKey = saved.contextKey;
         if (typeof saved.rulesKey === 'string') chat.rulesKey = saved.rulesKey;
@@ -624,11 +645,20 @@ export class CliChatManager {
     if (!file) return;
     clearTimeout(chat.saveTimer);
     const write = () => {
+      // Deleted while its last turn was still ending: writing now would bring its file back.
+      if (this.chats.get(id) !== chat) return;
       try {
         // Crash-safe: a power cut leaves the previous version, never a half-written file.
-        writeFileSafely(file, JSON.stringify({ conversationId: chat.conversationId, turns: chat.turns, items: chat.items, seed: chat.seed, contextKey: chat.contextKey, rulesKey: chat.rulesKey, staleError: chat.staleError }));
-      } catch {
-        // a full disk must not break the chat on screen
+        const queue = chat.queue.map(({ request: { projectContext: _context, ...request }, ...entry }) => ({ ...entry, request }));
+        writeFileSafely(file, JSON.stringify({ conversationId: chat.conversationId, turns: chat.turns, items: chat.items, seed: chat.seed, contextKey: chat.contextKey, rulesKey: chat.rulesKey, staleError: chat.staleError, ...(queue.length ? { queue } : {}) }));
+        chat.saveFailed = false;
+      } catch (error) {
+        // A full disk must not break the chat on screen, but the user has to know: once, until it works again.
+        if (chat.saveFailed) return;
+        chat.saveFailed = true;
+        const item: ChatItem = { id: `save-${Date.now()}`, kind: "error", text: tr`บันทึกประวัติแชตลงเครื่องไม่ได้ ถ้าปิดแอปตอนนี้ข้อความล่าสุดอาจหาย กรุณาตรวจพื้นที่ว่างของไดรฟ์ (${(error as Error).message})`, at: Date.now() };
+        chat.items.push(item);
+        this.emit(chat, { type: "item", item });
       }
     };
     if (now) write();
@@ -642,28 +672,16 @@ export class CliChatManager {
     const full = { ...item, at: index >= 0 && item.kind !== 'todos' ? chat.items[index].at : Date.now() } as ChatItem;
     if (index >= 0) chat.items[index] = full;
     else chat.items.push(full);
-    if (chat.items.length > MAX_ITEMS) chat.items.splice(0, chat.items.length - MAX_ITEMS);
+    trimHistory(chat.items);
     this.emit(chat, { type: "item", item: full });
     this.save(id, chat);
   }
 
   /** What rewinding to the files saved before message `itemId` would change. */
-  checkpointPreview(id: string, itemId: string): CheckpointFile[] {
-    return checkpointChanges(this.checkpointOf(id, itemId));
-  }
-  /** Non-blocking version of checkpointPreview for HTTP routes running inside Electron. */
   async checkpointPreviewAsync(id: string, itemId: string): Promise<CheckpointFile[]> {
     return checkpointChangesAsync(this.checkpointOf(id, itemId));
   }
   /** Rewinds the project's files to before message `itemId`; the state just before is kept for undoRewind. */
-  rewind(id: string, itemId: string): CheckpointFile[] {
-    const chat = this.chat(id);
-    if (chat.running) throw new Error(tr("รอให้ AI ทำงานเสร็จหรือหยุดก่อน แล้วค่อยย้อนไฟล์"));
-    const { files, undo } = restoreCheckpoint(this.checkpointOf(id, itemId));
-    if (undo) chat.lastRewind = undo;
-    return files;
-  }
-  /** Non-blocking version of rewind. */
   async rewindAsync(id: string, itemId: string): Promise<CheckpointFile[]> {
     const chat = this.chat(id);
     if (chat.running) throw new Error(tr("รอให้ AI ทำงานเสร็จหรือหยุดก่อน แล้วค่อยย้อนไฟล์"));
@@ -672,15 +690,6 @@ export class CliChatManager {
     return files;
   }
   /** Puts back the files as they were right before the last rewind. */
-  undoRewind(id: string): CheckpointFile[] {
-    const chat = this.chat(id);
-    if (!chat.lastRewind) throw new Error(tr("ไม่มีการย้อนไฟล์ให้ยกเลิก"));
-    if (chat.running) throw new Error(tr("รอให้ AI ทำงานเสร็จหรือหยุดก่อน แล้วค่อยย้อนไฟล์"));
-    const { files } = restoreCheckpoint(chat.lastRewind);
-    chat.lastRewind = undefined;
-    return files;
-  }
-  /** Non-blocking version of undoRewind. */
   async undoRewindAsync(id: string): Promise<CheckpointFile[]> {
     const chat = this.chat(id);
     if (!chat.lastRewind) throw new Error(tr("ไม่มีการย้อนไฟล์ให้ยกเลิก"));
@@ -751,6 +760,11 @@ export class CliChatManager {
       if (item.kind === "question" && item.status === "waiting") return "waiting";
     }
     return undefined;
+  }
+  /** End the process a quiet chat keeps ready, so its program file can be replaced. */
+  release(id: string) {
+    const chat = this.chats.get(id);
+    if (chat && !chat.running) this.closeLive(chat);
   }
   isRunning(id: string): boolean {
     return !!this.chats.get(id)?.running;
@@ -879,11 +893,11 @@ export class CliChatManager {
     const openCodePassword = openCodeAsk ? randomBytes(32).toString('hex') : '';
     // Windows: without this Codex drops to read-only on a home that has no sandbox set up.
     const codexSandbox = agent === 'codex' && request.permission !== 'read' && request.permission !== 'full' ? codexSandboxArgs(accountEnv) : [];
-    const baseArgs = codexAsk ? ['app-server', ...codexSandbox, ...codexBrowserArgs(id)] : openCodeAsk ? ['serve', '--hostname', '127.0.0.1', '--port', String(openCodePort)] : live
+    const baseArgs = codexAsk ? ['app-server', ...codexSandbox, ...codexBrowserArgs(id, 'ask')] : openCodeAsk ? ['serve', '--hostname', '127.0.0.1', '--port', String(openCodePort)] : live
       ? claudeLiveArguments({ conversationId: chat.conversationId, model: request.model, effort: request.effort, permission: request.permission, systemPrompt, chatId: id })
       : chatArguments(agent, { prompt, conversationId: chat.conversationId, model: request.model, effort: request.effort, files: attached, permission: request.permission, chatId: id });
     // Codex: the sandbox and the app's browser tools are config options that go right after `exec`.
-    const codexExtra = agent === 'codex' && !codexAsk ? [...codexSandbox, ...codexBrowserArgs(id)] : [];
+    const codexExtra = agent === 'codex' && !codexAsk ? [...codexSandbox, ...codexBrowserArgs(id, browserAccess(request.permission))] : [];
     const args = codexExtra.length ? [baseArgs[0], ...codexExtra, ...baseArgs.slice(1)] : baseArgs;
 
     // Resolved first: a CLI that is not installed is refused before the message joins the chat.
@@ -989,7 +1003,7 @@ export class CliChatManager {
           windowsHide: true,
           stdio: ["pipe", "pipe", "pipe"],
           env: { ...accountEnv, ...cliEnv(), NO_COLOR: "1", FORCE_COLOR: "0", ...(openCodeAsk ? { OPENCODE_SERVER_PASSWORD: openCodePassword, OPENCODE_SERVER_USERNAME: 'superai' } : {}),
-            ...(agent === 'opencode' ? openCodeEnv(accountEnv.OPENCODE_CONFIG_CONTENT, !openCodeAsk, id) : {}) },
+            ...(agent === 'opencode' ? openCodeEnv(accountEnv.OPENCODE_CONFIG_CONTENT, !openCodeAsk, id, browserAccess(request.permission)) : {}) },
         });
       } catch (error: any) {
         finish(tr`เปิด ${NAMES[agent]} ไม่สำเร็จ: ${error.message}`);
@@ -1124,7 +1138,7 @@ export class CliChatManager {
       proc.stderr?.setEncoding('utf8');
       proc.stderr?.on('data', (chunk: string) => { if (chunk.length) activity(); errors = (errors + chunk).slice(-4000); });
       proc.on('error', error => fail(tr`เปิด server ไม่สำเร็จ: ${error.message}`));
-      proc.on('close', code => { abort.abort(); lv.closed = true; if (lv.writeProblem) finish(lv.writeProblem); else if (!completed && !chat.cancelled) finish(tr("OpenCode ปิดก่อนงานเสร็จ")); else if (completed && !chat.cancelled) finish(); else closed(code, errors); });
+      onEnded(proc, code => { abort.abort(); lv.closed = true; if (lv.writeProblem) finish(lv.writeProblem); else if (!completed && !chat.cancelled) finish(tr("OpenCode ปิดก่อนงานเสร็จ")); else if (completed && !chat.cancelled) finish(); else closed(code, errors); });
       return;
     }
     if (codexAsk) {
@@ -1199,7 +1213,7 @@ export class CliChatManager {
       proc.stderr?.on('data', (chunk: string) => { if (chunk.length) activity(); errors = (errors + chunk).slice(-4000); });
       proc.stdin?.on('error', () => fail(tr("ช่องส่งข้อมูลไปยัง Codex ปิดแล้ว")));
       proc.on('error', error => fail(tr`เปิด Codex ไม่สำเร็จ: ${error.message}`));
-      proc.on('close', code => { lv.closed = true; if (pending.trim()) onLine(pending); if (lv.writeProblem) finish(lv.writeProblem); else if (!completed && !chat.cancelled && code === 0) finish(tr("Codex ปิดก่อนส่งผลการทำงาน")); else closed(code, errors); });
+      onEnded(proc, code => { lv.closed = true; if (pending.trim()) onLine(pending); if (lv.writeProblem) finish(lv.writeProblem); else if (!completed && !chat.cancelled && code === 0) finish(tr("Codex ปิดก่อนส่งผลการทำงาน")); else closed(code, errors); });
       write({ id: 1, method: 'initialize', params: { clientInfo: { name: 'superai_rakkyxd', title: 'SuperAi & RAKKYXD', version: '1.3.6' } } });
       return;
     }
@@ -1249,7 +1263,7 @@ export class CliChatManager {
       if (/auto-rejecting/i.test(chunk)) rejections = (rejections + chunk).slice(-4000);
     });
     proc.on("error", (error) => finish(tr`เปิด ${NAMES[agent]} ไม่สำเร็จ: ${error.message}`));
-    proc.on("close", (code) => {
+    onEnded(proc, (code) => {
       if (pending.trim()) apply(pending);
       closed(code, errors);
     });
@@ -1307,7 +1321,7 @@ export class CliChatManager {
       lv.onClose?.(code);
     };
     proc.on("error", () => end(1));
-    proc.on("close", (code) => end(code));
+    onEnded(proc, (code) => end(code));
     return lv;
   }
 
@@ -1515,20 +1529,20 @@ ${reply}` } } });
     const chat = this.chat(id), text = request.text.trim();
     if (!text || text.length > MAX_PROMPT) throw new Error(tr("กรุณาระบุข้อความไม่เกิน 20,000 ตัวอักษร"));
     if (!supportsChatPermission(request.agent, request.permission || 'read')) throw new Error(tr("API รองรับสิทธิ์ read, edit และ auto"));
-    if (request.attachments?.length) throw new Error(tr("ห้อง API ยังไม่รองรับรูป/PDF แนบ ให้ระบุชื่อไฟล์ข้อความในโปรเจกต์เพื่อให้เครื่องมืออ่าน"));
+    const files = request.attachments || [], names = files.length ? { attachments: files.map(file => path.basename(file)) } : {};
     // Resolve credentials before accepting the turn; no provider secret enters history.
     const controller = new AbortController();
     const provider = this.options.apiProvider ? this.options.apiProvider(request.agent, request.model, controller.signal) : cloudKeys.create(request.agent, request.model, controller.signal);
     if (chat.running) {
       if (!options.queue && !options.interrupt) throw new Error(tr("ยังตอบข้อความก่อนหน้าอยู่"));
-      const queued = { id: randomUUID(), text: request.draftText?.trim() || text, request };
+      const queued = { id: randomUUID(), text: request.draftText?.trim() || text, ...names, request };
       if (options.interrupt && chat.apiAbort) {
         chat.queue.unshift(queued); this.emitQueue(chat); this.cancel(id); chat.interrupting = true; return 'interrupted';
       }
       chat.queue.push(queued); this.emitQueue(chat); return 'queued';
     }
     const prefix = `t${++chat.turns}`;
-    this.put(id, chat, { id: `${prefix}-user`, kind: 'user', text, request: { text, model: request.model, permission: request.permission, responseStyle: request.responseStyle } });
+    this.put(id, chat, { id: `${prefix}-user`, kind: 'user', text, request: { text, model: request.model, attachments: files, permission: request.permission, responseStyle: request.responseStyle }, ...names });
     chat.running = true; chat.cancelled = false; chat.apiAbort = controller;
     chat.activity = { startedAt: Date.now(), outputTokens: 0 };
     this.emit(chat, { type: 'state', running: true }); this.emit(chat, { type: 'activity', activity: chat.activity }); this.onChange?.(id);
@@ -1553,12 +1567,13 @@ ${reply}` } } });
   }
 
   private kill(proc: ChildProcess) {
-    if (process.platform === "win32" && proc.pid) execFile("taskkill", ["/pid", String(proc.pid), "/t", "/f"], { windowsHide: true }, () => {});
+    if (process.platform === "win32" && proc.pid) execFile(systemProgram("taskkill"), ["/pid", String(proc.pid), "/t", "/f"], { windowsHide: true }, () => {});
     else if (proc.pid) { try { process.kill(-proc.pid, "SIGKILL"); } catch { proc.kill(); } }
     else proc.kill?.();
   }
 
   private emitQueue(chat: Chat) {
+    for (const [id, known] of this.chats) if (known === chat) this.save(id, chat);
     this.emit(chat, { type: "queue", queued: chat.queue.map(({ id, text, attachments }) => ({ id, text, attachments })) });
   }
 
@@ -1581,9 +1596,18 @@ ${reply}` } } });
     try {
       this.send(id, next.request);
     } catch (error: any) {
-      this.put(id, chat, { id: `q-${next.id}`, kind: "error", text: tr`ส่งข้อความในคิวไม่สำเร็จ: ${error.message}` });
+      this.keepQueued(id, chat, next, error);
     }
     return true;
+  }
+
+  /** A queued message that could not be sent stays first in the queue, so its text is never lost. */
+  private keepQueued(id: string, chat: Chat, entry: QueuedRequest, error: Error) {
+    if (this.chats.get(id) !== chat) return;
+    chat.queue.unshift(entry);
+    this.emitQueue(chat);
+    // Another message started first: this one simply goes after it.
+    if (!chat.running) this.put(id, chat, { id: `q-${entry.id}`, kind: "error", text: tr`ส่งข้อความในคิวไม่สำเร็จ: ${error.message} · ข้อความยังอยู่ในคิว กดส่งอีกครั้งได้` });
   }
 
   /** Non-blocking version of sendNext so queued turns never freeze the Electron main thread. */
@@ -1597,7 +1621,7 @@ ${reply}` } } });
     try {
       await this.sendAsync(id, next.request);
     } catch (error: any) {
-      this.put(id, chat, { id: `q-${next.id}`, kind: "error", text: tr`ส่งข้อความในคิวไม่สำเร็จ: ${error.message}` });
+      this.keepQueued(id, chat, next, error);
     }
     return true;
   }

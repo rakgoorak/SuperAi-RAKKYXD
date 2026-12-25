@@ -1,4 +1,6 @@
 import { tr } from './i18n';
+/** What the server answered; `status` 409 = it needs the user's decision first. */
+export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 export async function api<T = any>(
   url: string,
   options?: RequestInit,
@@ -9,14 +11,15 @@ export async function api<T = any>(
       ...options,
       headers: { "Content-Type": "application/json", ...options?.headers },
     });
-  } catch {
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
     throw new Error(
       tr("เชื่อมต่อระบบไม่ได้ กรุณาตรวจว่าโปรแกรมหลักยังเปิดอยู่ แล้วลองใหม่"),
     );
   }
   const body = await response.json().catch(() => null);
   if (!response.ok)
-    throw new Error(body?.error || tr`คำขอไม่สำเร็จ (${response.status})`);
+    throw new ApiError(body?.error || tr`คำขอไม่สำเร็จ (${response.status})`, response.status);
   return body;
 }
 export const post = <T = any>(url: string, body: unknown = {}) =>
@@ -34,12 +37,18 @@ export async function getPinnedContent(wsId: string): Promise<{ files: PinnedFil
 export async function togglePinnedFile(wsId: string, filePath: string): Promise<Workspace> {
   return post(`/api/workspaces/${wsId}/pinned-files/toggle`, { filePath });
 }
-export async function getProjectFiles(wsId: string, query = ''): Promise<{ files: string[] }> {
-  const q = query ? `?query=${encodeURIComponent(query)}` : '';
+/** `all`: the whole project (for the explorer) instead of the few best matches a menu shows. */
+export async function getProjectFiles(wsId: string, query = '', all = false): Promise<{ files: string[]; truncated?: boolean }> {
+  const q = all ? '?limit=20000' : query ? `?query=${encodeURIComponent(query)}` : '';
   return api(`/api/workspaces/${wsId}/files${q}`);
 }
-export async function saveProjectFile(wsId: string, filePath: string, content: string): Promise<{ success: boolean }> {
-  return post(`/api/workspaces/${wsId}/files/save`, { filePath, content });
+/** `openedHash`: fileHash() of the text as it was opened; a file that changed since is not written (409). */
+export async function saveProjectFile(wsId: string, filePath: string, content: string, openedHash?: string): Promise<{ success: boolean }> {
+  return post(`/api/workspaces/${wsId}/files/save`, { filePath, content, openedHash });
+}
+export async function fileHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export interface WorktreeInfo {
@@ -86,11 +95,13 @@ export async function mergeWorktree(
 export async function deleteWorktree(
   wsId: string,
   path: string,
-  deleteBranch: boolean = false
+  deleteBranch: boolean = false,
+  /** The user has read what would be lost (the 409 answer) and still wants it gone. */
+  discardWork: boolean = false
 ): Promise<{ success: boolean }> {
   return api(`/api/workspaces/${encodeURIComponent(wsId)}/worktrees`, {
     method: 'DELETE',
-    body: JSON.stringify({ path, deleteBranch }),
+    body: JSON.stringify({ path, deleteBranch, discardWork }),
   });
 }
 
@@ -199,6 +210,7 @@ export interface VerificationResult {
   output: string;
   failureSummary: string;
   durationMs: number;
+  stopped?: 'timeout' | 'cancelled';
 }
 
 export interface SelfHealResult {
@@ -237,18 +249,21 @@ export interface CrossReviewResult {
   };
 }
 
-export async function verifyProject(wsId: string, command?: string): Promise<VerificationResult> {
-  return post(`/api/workspaces/${wsId}/verify`, { command });
+/** What the user picked for a room; a message sent into it from another panel uses the same. */
+export interface RoomChoices { model?: string; effort?: string; permission?: string }
+
+export async function verifyProject(wsId: string, command?: string, signal?: AbortSignal): Promise<VerificationResult> {
+  return api(`/api/workspaces/${wsId}/verify`, { method: 'POST', body: JSON.stringify({ command }), signal });
 }
 
-export async function selfHealProject(wsId: string, options: { sessionId?: string; command?: string; maxAttempts?: number }): Promise<SelfHealResult> {
-  return post(`/api/workspaces/${wsId}/self-heal`, options);
+export async function selfHealProject(wsId: string, options: { sessionId?: string; command?: string; maxAttempts?: number } & RoomChoices, signal?: AbortSignal): Promise<SelfHealResult> {
+  return api(`/api/workspaces/${wsId}/self-heal`, { method: 'POST', body: JSON.stringify(options), signal });
 }
 
 export async function requestCrossReview(wsId: string, options?: { authorProvider?: string; reviewer?: any; targetFile?: string; customDiff?: string }): Promise<CrossReviewResult> {
   return post(`/api/workspaces/${wsId}/cross-review`, options || {});
 }
 
-export async function applyCrossReviewFixes(wsId: string, sessionId: string, review: CrossReviewResult): Promise<{ success: boolean; promptSent: boolean }> {
-  return post(`/api/workspaces/${wsId}/cross-review/apply`, { sessionId, review });
+export async function applyCrossReviewFixes(wsId: string, sessionId: string, review: CrossReviewResult, choices: RoomChoices = {}): Promise<{ success: boolean; promptSent: boolean }> {
+  return post(`/api/workspaces/${wsId}/cross-review/apply`, { sessionId, review, ...choices });
 }

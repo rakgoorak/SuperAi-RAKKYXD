@@ -15,10 +15,15 @@ const inside = (dir: string, target: string) => {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
+/** Another computer's folder (\\\\server\\share). Windows signs in there with the user's account as soon as it is looked at. */
+export const isNetworkPath = (file: string) => process.platform === 'win32' && /^[\\/]{2}/.test(file);
+
 /** The real path of a requested file: inside the project, or one the user allowed (`allowed` holds real paths). */
 export async function resolvePreviewPath(root: string, requested: string, allowed: ReadonlySet<string> = new Set()) {
   if (!requested || /[\u0000-\u001f]/.test(requested)) throw new Error(tr("ที่อยู่ไฟล์ไม่ถูกต้อง"));
   const rawBase = path.resolve(root);
+  // An answer can link to any address, and pictures open by themselves: this one waits for the user's click.
+  if (isNetworkPath(requested) && !inside(rawBase, path.resolve(requested)) && !allowed.has(path.resolve(requested))) throw new OutsideProjectError(path.resolve(requested));
   const base = await fs.realpath(rawBase);
   const lexical = path.resolve(base, requested);
   const lexicalInside = inside(base, lexical) || inside(rawBase, path.resolve(rawBase, requested));

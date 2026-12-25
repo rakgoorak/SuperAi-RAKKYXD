@@ -173,6 +173,12 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run installer:release
 
+      # Installs, starts, updates and removes the app with the Setup.exe people will download.
+      - name: Test installer (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:installer
+        timeout-minutes: 8
+
       - name: Stage installer for signing
         if: runner.os == 'Windows' && env.HAS_SIGNPATH == 'true'
         id: unsigned-installer

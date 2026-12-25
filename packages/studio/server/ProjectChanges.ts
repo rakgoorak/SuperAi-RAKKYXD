@@ -1,14 +1,18 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { isUtf8 } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitEnv, gitLookEnv, gitProgram } from './SafeGit.js';
 import { tr } from './i18n.js';
 
 const exec = promisify(execFile);
 
+/** Commands that only read run without anything the folder's own Git settings would start. */
+const READS = new Set(['rev-parse', 'diff', 'ls-files', 'show']);
 async function git(root: string, args: string[]) {
-  return (await exec(findExecutable('git') || 'git', ['--no-pager', ...args], { cwd: root, env: { ...process.env, ...cliEnv() }, timeout: 10000, maxBuffer: 2 * 1024 * 1024, windowsHide: true })).stdout;
+  return (await exec(gitProgram(), ['--no-pager', ...args], { cwd: root, env: READS.has(args[0]) ? await gitLookEnv(root) : gitEnv(), timeout: 10000, maxBuffer: 2 * 1024 * 1024, windowsHide: true })).stdout;
 }
 
 export async function projectChanges(root: string) {
@@ -90,9 +94,28 @@ export async function discardFile(root: string, name: string): Promise<boolean> 
 
 export const discardFileChanges = discardFile;
 
-export async function saveProjectFile(root: string, name: string, content: string): Promise<boolean> {
+/** The file on disk is not the one the user opened (an AI or another program wrote it since). */
+export class FileChangedError extends Error {}
+
+/**
+ * Save text from the in-app editor. `openedHash` is the SHA-256 of the text as it was opened: when the
+ * file changed since, nothing is written. The file keeps its line endings and byte-order mark, which
+ * the browser's text box drops, and a file that is not UTF-8 is refused (saving would damage it).
+ */
+export async function saveProjectFile(root: string, name: string, content: string, openedHash?: string): Promise<boolean> {
   if (typeof content !== 'string') throw new Error(tr("ข้อมูลไฟล์ไม่ถูกต้อง"));
   const { target } = await validateProjectTarget(root, name);
+  const bytes = await fs.readFile(target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return null; throw error; });
+  if (!bytes && openedHash) throw new FileChangedError(tr("ไฟล์นี้ถูกลบหรือย้ายไปแล้วหลังจากที่คุณเปิด"));
+  if (bytes) {
+    if (!isUtf8(bytes)) throw new Error(tr("ไฟล์นี้ไม่ได้เข้ารหัสแบบ UTF-8 บันทึกจากที่นี่จะทำให้ตัวอักษรเสีย กรุณาแก้ด้วยโปรแกรมอื่น"));
+    const text = bytes.toString('utf8'), bom = text.startsWith('\ufeff');
+    const current = bom ? text.slice(1) : text;
+    if (openedHash && createHash('sha256').update(current, 'utf8').digest('hex') !== openedHash)
+      throw new FileChangedError(tr("ไฟล์นี้ถูกแก้โดย AI หรือโปรแกรมอื่นหลังจากที่คุณเปิด"));
+    if (current.includes('\r\n') && !content.includes('\r')) content = content.replace(/\n/g, '\r\n');
+    if (bom && !content.startsWith('\ufeff')) content = `\ufeff${content}`;
+  }
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, content, 'utf8');
   return true;

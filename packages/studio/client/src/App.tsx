@@ -82,7 +82,7 @@ import { ProviderDefaults } from "./components/ProviderDefaults";
 import { SeatPicker } from "./components/SeatPicker";
 import { Markdown } from "./components/Markdown";
 import { ImageEndpointContext } from "./components/MarkdownImage";
-import { HEADLESS, loadDefaults, saveDefaults, seatFor, confirmDefaults } from "./providers";
+import { HEADLESS, readyApis, type CloudKeyStatus, loadDefaults, saveDefaults, seatFor, confirmDefaults } from "./providers";
 import { LaunchPresets, type LaunchSeat } from "./components/LaunchPresets";
 import { VoiceSettingsPanel } from "./components/VoiceSettingsPanel";
 import { NotifySettingsPanel } from "./components/NotifySettingsPanel";
@@ -202,6 +202,8 @@ export function App() {
   }, []);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  /** Saved data that was damaged and what became of it: shown until the user closes it. */
+  const [storageWarnings, setStorageWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [pty, setPty] = useState(false);
@@ -217,7 +219,11 @@ export function App() {
   const { draft, setDraft, setDraftFor } = useComposerDrafts(draftScope);
   const [quickChoice, setQuickChoice] = useState(() => initial("superai-quick-provider", ""));
   const [quickAccount, setQuickAccount] = useState<string | undefined>();
-  const quickProvider = clis.some(cli => cli.id === quickChoice && cli.available && HEADLESS.includes(cli.id)) ? quickChoice : firstReady(clis);
+  const connectedApis = useCloudKeys();
+  // The list of API providers arrives a moment after the window: until then an API chosen earlier stands.
+  const quickProvider = clis.some(cli => cli.id === quickChoice && cli.available && HEADLESS.includes(cli.id))
+    || isApiProvider(quickChoice) && (!connectedApis.length || readyApis(connectedApis).some(key => key.id === quickChoice))
+    ? quickChoice : firstReady(clis) || readyApis(connectedApis)[0]?.id || "";
   const sending = useRef(false);
   const pendingQuick = useRef<PendingQuickConversation | undefined>(quickState.pending);
   const chooseQuickProvider = (id: string) => {
@@ -254,6 +260,7 @@ export function App() {
   const [runs, setRuns] = useState<Run[]>([]);
   // Agent team / multi-AI: Enter while a run is working queues the message (with its uploaded files)
   // and it goes out by itself once that run ends, like a CLI chat's queue.
+  const queuedSending = useRef(false);
   const [queuedRun, setQueuedRun] = useState<{ wsId: string; mode: "agent" | "chat"; prompt: string; draftText: string; body: Record<string, unknown> } | null>(null);
   const restoreQueuedRun = () => {
     if (!queuedRun) return;
@@ -473,7 +480,6 @@ export function App() {
     lastRun: latestRun ? { ...latestRun, output: latestRun.output || latestRun.panel?.filter(answer => answer.status === "completed").map(answer => answer.output).join("\n\n") || "" } : null,
   });
   const activeRun = runs.find((r) => r.status === "running");
-  const connectedApis = useCloudKeys();
   const sessionProviders = [...clis, ...connectedApis.map(provider => ({ id: provider.id, name: `${provider.name} · API`, available: provider.hasKey, maxSessions: 6, command: '', teamSupported: true }))];
   const launchCli = sessionProviders.find((c) => c.id === launchType);
   const showError = useCallback((text: string) => {
@@ -536,6 +542,7 @@ export function App() {
     void task(async () => {
       const health = await api("/api/health");
       setPty(health.pty);
+      setStorageWarnings(Array.isArray(health.warnings) ? health.warnings : []);
       await Promise.all([refresh(), checkClis()]);
     });
     let pending = false;
@@ -619,9 +626,10 @@ export function App() {
   useEffect(() => {
     if (setupShown.current || !connected || !clis.length) return;
     setupShown.current = true;
+    const hasApi = async () => readyApis(await api<CloudKeyStatus[]>("/api/cloud-keys").catch(() => [])).length > 0;
     let dismissed = false;
     try { dismissed = localStorage.getItem("superai-setup-dismissed") === "1"; } catch {}
-    if (!dismissed && setupNeeded(clis, workspaces)) setDialog("setup");
+    if (!dismissed && setupNeeded(clis, workspaces)) void hasApi().then(has => { if (setupNeeded(clis, workspaces, has)) setDialog("setup"); });
   }, [connected, clis, workspaces]);
   useEffect(() => {
     if (!dialog) return;
@@ -663,8 +671,9 @@ export function App() {
       // First run: OpenCode starts on a free model until the user picks another one.
       const defaults = loadDefaults();
       if (free && !defaults.opencode) saveDefaults({ ...defaults, opencode: { model: free, effort: "" } });
-    } catch (e) {
-      setError((e as Error).message);
+    } catch {
+      // The app asked by itself, so there is nothing to tell the user yet: opening OpenCode asks again,
+      // and the model list in Settings shows its own error.
     }
   }, []);
   useEffect(() => {
@@ -686,7 +695,10 @@ export function App() {
   const spawn = () =>
     task(async () => {
       const plan = launchPlan || [{ type: launchType, count }];
-      if (plan.some(seat => seat.type === "opencode") && openCodeModel === "auto" && !(launchPlan ? loadDefaults().opencode?.model : sessionSeat.model)) throw new Error(tr("กำลังตรวจรุ่น OpenCode กรุณารอ หรือเลือกรุ่นเอง"));
+      if (plan.some(seat => seat.type === "opencode") && openCodeModel === "auto" && !(launchPlan ? loadDefaults().opencode?.model : sessionSeat.model)) {
+        void loadOpenCodeModels();
+        throw new Error(tr("กำลังตรวจรุ่น OpenCode กรุณารอ หรือเลือกรุ่นเอง"));
+      }
       const totals = new Map<string, number>();
       for (const seat of plan) totals.set(seat.type, (totals.get(seat.type) || 0) + seat.count);
       for (const [type, amount] of totals) {
@@ -796,29 +808,52 @@ export function App() {
     if (activeWsRef.current === previous.wsId) setRuns(current => [...current.filter(run => run.id !== created.id), created]);
   });
   // Quick ask (global shortcut box): its text starts a new chat here, the same way as New + Send.
-  const quickAskText = useRef("");
+  // It waits until the app is connected and idle, then goes through the new chat's own draft: the
+  // draft setter belongs to one chat, so it must be the one of the screen shown at that moment.
+  const [quickAsk, setQuickAsk] = useState("");
+  const quickAskText = useRef(""), draftBeforeQuickAsk = useRef("");
   useEffect(() => window.superai?.onQuickAsk?.((text) => {
-    if (typeof text !== "string" || !text.trim()) return;
-    quickAskText.current = text;
-    newConversationWorkspace.current = activeWsRef.current;
-    setMode("code"); setSelected(""); setTarget("active"); setZoomed(false);
-    setDraft(text);
+    if (typeof text === "string" && text.trim()) setQuickAsk(current => [current, text].filter(Boolean).join("\n\n"));
   }), []);
+  useEffect(() => {
+    if (!quickAsk || !connected || busy) return;
+    if (mode !== "code" || target !== "active" || selected) {
+      newConversationWorkspace.current = activeWs;
+      setMode("code"); setSelected(""); setTarget("active"); setZoomed(false);
+      return;
+    }
+    newConversationWorkspace.current = activeWs; setZoomed(false);
+    quickAskText.current = quickAsk; draftBeforeQuickAsk.current = draft;
+    setQuickAsk(""); setDraft(quickAsk);
+  }, [quickAsk, connected, busy, mode, target, selected, activeWs]);
   useEffect(() => {
     if (!quickAskText.current || draft !== quickAskText.current || mode !== "code" || target !== "active" || selected) return;
     quickAskText.current = "";
-    void send();
+    // Text that was already typed for a new chat comes back once the question is sent.
+    const typed = draftBeforeQuickAsk.current, scope = draftScope;
+    void send().then(() => { if (typed) setDraftFor(scope, current => [current, typed].filter(Boolean).join("\n\n")); });
   }, [draft, mode, target, selected]);
   useEffect(() => {
-    if (!queuedRun || runs.some((r) => r.wsId === queuedRun.wsId && r.status === "running")) return;
-    if (activeWsRef.current !== queuedRun.wsId) return;
     const next = queuedRun;
-    setQueuedRun(null);
+    if (!next || queuedSending.current || activeWs !== next.wsId || runs.some((r) => r.wsId === next.wsId && r.status === "running")) return;
+    // `runs` is empty for a moment after a project is opened, so the server's own list decides, and
+    // the message leaves the queue only once it was accepted.
+    queuedSending.current = true;
     void task(async () => {
-      await post(`/api/conversations/${next.wsId}`, next.body);
+      const latest = await api<Run[]>(`/api/conversations/${next.wsId}`);
+      if (activeWsRef.current === next.wsId) setRuns(latest);
+      if (latest.some((r) => r.status === "running")) return;
+      try {
+        await post(`/api/conversations/${next.wsId}`, next.body);
+      } catch (error) {
+        setQueuedRun(current => current === next ? null : current);
+        setDraftFor(composerDraftKey(next.wsId, next.mode, "", "active"), current => [current, next.draftText].filter(Boolean).join("\n\n"));
+        throw error;
+      }
+      setQueuedRun(current => current === next ? null : current);
       if (activeWsRef.current === next.wsId) setRuns(await api<Run[]>(`/api/conversations/${next.wsId}`));
-    });
-  }, [queuedRun, runs]);
+    }).finally(() => { queuedSending.current = false; });
+  }, [queuedRun, runs, activeWs]);
   /** Enter while a chat is answering queues the message for after that turn; `interruptNow` (Ctrl+Enter) stops the turn and sends at once. */
   // Like Claude: the box grows with what is typed and shrinks back to one line once it is sent or cleared.
   useEffect(() => { if (!draft) setComposerExpanded(false); }, [draft]);
@@ -987,7 +1022,8 @@ export function App() {
           setRuns(await api<Run[]>(`/api/conversations/${workspace.id}`));
         }
       }
-      if (!optimisticCleared) setDraft("");
+      // What was typed while this was on its way is the next message: only the sent text is cleared.
+      if (!optimisticCleared) setDraftFor(draftScope, current => current === draft ? "" : current);
       attachments.clear();
     }); } finally { sending.current = false; }
   };
@@ -1605,6 +1641,13 @@ export function App() {
         <div className="main-column">
           <div className="canvas-row">
             <main className={`work-canvas ${mode === "code" ? "code-mode" : mode === "agent" ? "agent-mode" : ""}`}>
+          {!error && !notice && storageWarnings.length > 0 && (
+            <div className="message-banner error" role="alert">
+              <AlertCircle size={15} />
+              <span>{storageWarnings.join(" ")}</span>
+              <button className="icon-button" title={tr("ปิดข้อความแจ้งเตือน")} onClick={() => setStorageWarnings([])}><X size={14} /></button>
+            </div>
+          )}
           {(error || notice) && (
             <div
               className={`message-banner ${error ? "error" : ""}`}
@@ -1665,7 +1708,7 @@ export function App() {
                     close={closeSession} restart={restartSession} newChat={startNewChat} switchView={switchView}
                     refresh={() => void refresh().catch(() => {})} onError={showError} />
                 ) : (
-                  <WorkspaceWelcome clis={clis} openSession={openSession} onMode={setMode} onConnect={() => setDialog("setup")} provider={quickProvider} onProvider={chooseQuickProvider} disabled={busy} />
+                  <WorkspaceWelcome clis={clis} apis={connectedApis} openSession={openSession} onMode={setMode} onConnect={() => setDialog("setup")} provider={quickProvider} onProvider={chooseQuickProvider} disabled={busy} />
                 )}
               </div>
               {mode !== "code" && (
@@ -2019,7 +2062,7 @@ export function App() {
                       </select>
                     )}
                   {chatTarget && <SessionChatControls key={chatTarget.id} sessionId={chatTarget.id} name={chatTarget.name} disabled={busy} />}
-                  {mode === "code" && !composerTarget && target === "active" && <QuickChatControls clis={clis} provider={quickProvider} accountId={quickAccount} onAccount={setQuickAccount} onProvider={id => { setQuickAccount(undefined); chooseQuickProvider(id); }} disabled={busy} onSetup={() => setDialog("setup")} style={answerStyle} onStyle={setAnswerStyle} />}
+                  {mode === "code" && !composerTarget && target === "active" && <QuickChatControls clis={clis} apis={connectedApis} provider={quickProvider} accountId={quickAccount} onAccount={setQuickAccount} onProvider={id => { setQuickAccount(undefined); chooseQuickProvider(id); }} disabled={busy} onSetup={() => setDialog("setup")} style={answerStyle} onStyle={setAnswerStyle} />}
                   {mode !== 'code' && <ComposerOptions label={tr("ตัวเลือกคำตอบ")}><ResponseStyleSelect value={answerStyle} onChange={setAnswerStyle} disabled={busy || !!activeRun} /></ComposerOptions>}
                   {mode === "code" && composerTarget && !chatTarget && <div className="terminal-provider-context"><ProviderBadge provider={composerTarget.agentType} /><span>{providerIdentity(composerTarget.agentType).connection}</span></div>}
                 </div>

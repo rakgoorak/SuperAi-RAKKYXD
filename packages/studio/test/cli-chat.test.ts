@@ -510,7 +510,9 @@ test('Antigravity and Claude ask mode wire browser/computer MCP tools and classi
 
   const claudeAsk = claudeLiveArguments({ permission: 'ask', chatId: 'claude-ask-test' });
   assert.equal(claudeAsk[claudeAsk.indexOf('--permission-mode') + 1], 'default');
-  assert.equal(claudeAsk[claudeAsk.indexOf('--allowedTools') + 1], `mcp__${BROWSER_MCP}`);
+  const claudeAskTools = claudeAsk[claudeAsk.indexOf('--allowedTools') + 1].split(',');
+  assert.ok(claudeAskTools.includes(`mcp__${BROWSER_MCP}__browser_open`) && claudeAskTools.includes(`mcp__${BROWSER_MCP}__computer_request_access`));
+  for (const tool of ['browser_eval', 'browser_upload']) assert.ok(!claudeAskTools.includes(`mcp__${BROWSER_MCP}__${tool}`), `${tool} asks the user first`);
   assert.ok(claudeAsk.includes('--mcp-config'));
 
   const claudeAuto = claudeLiveArguments({ permission: 'auto', chatId: 'claude-auto-test' });

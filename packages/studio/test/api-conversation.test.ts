@@ -37,3 +37,19 @@ test('cancelled API chat never publishes a late answer', async () => {
   await assert.rejects(runApiConversation({ provider, cwd: process.cwd(), signal: controller.signal, prefix: 't1', permission: 'read', history: [{ kind: 'user', text: 'hi' }], onItem: item => items.push(item) }));
   assert.equal(items.length, 0);
 });
+
+test('a model without tools still answers, and a refused request says what to check', async () => {
+  const run = (provider: any, items: any[]) => runApiConversation({ provider, cwd: process.cwd(), signal: new AbortController().signal, prefix: 't1', permission: 'read', history: [{ kind: 'user', text: 'hi' }], onItem: item => items.push(item) });
+  const refuse = (status: number, detail: string) => Object.assign(new Error(detail), { status, detail });
+  const items: any[] = [], offered: number[] = [];
+  await run({ name: 'My API', stream: async (_: any, chunk: any, tools: any[]) => {
+    offered.push(tools.length);
+    if (tools.length) throw refuse(400, '"auto" tool choice requires --enable-auto-tool-choice');
+    chunk('hello'); return { text: 'hello' };
+  } }, items);
+  assert.deepEqual(offered, [3, 0]);
+  assert.ok(items.some(item => item.kind === 'notice' && /เครื่องมือ/.test(item.text)));
+  assert.equal(items.at(-1).text, 'hello');
+  for (const [status, says] of [[0, /เชื่อมต่อ My API ไม่ได้/], [401, /API Key/], [429, /โควตา/], [404, /ชื่อโมเดล/]] as const)
+    await assert.rejects(run({ name: 'My API', stream: async () => { throw refuse(status, 'because'); } }, []), says);
+});

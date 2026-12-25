@@ -337,7 +337,7 @@ function lineHelper(start) {
 const windowsInput = lineHelper(() => {
   const file = path.join(os.tmpdir(), "superai-input-helper.ps1");
   fs.writeFileSync(file, HELPER);
-  return spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  return spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
 });
 const macInput = lineHelper(() => {
   const file = path.join(os.tmpdir(), "superai-input-helper.js");

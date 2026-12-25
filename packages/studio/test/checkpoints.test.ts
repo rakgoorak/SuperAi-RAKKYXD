@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { checkpointChanges, createCheckpoint, restoreCheckpoint } from '../server/Checkpoints.js';
+import { checkpointChangesAsync, createCheckpoint, restoreCheckpointAsync } from '../server/Checkpoints.js';
 
-test('rewind brings back changed and deleted files, removes new ones, and can be undone', () => {
+test('rewind brings back changed and deleted files, removes new ones, and can be undone', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'superai-cp-'));
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
   const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
@@ -26,17 +26,17 @@ test('rewind brings back changed and deleted files, removes new ones, and can be
     // The "AI" works: edits, deletes, creates; an ignored file appears too.
     fs.writeFileSync(path.join(dir, 'a.txt'), 'AI edit\n'); fs.rmSync(path.join(dir, 'b.txt'));
     fs.writeFileSync(path.join(dir, 'new.txt'), 'AI file\n'); fs.writeFileSync(path.join(dir, 'ignored.log'), 'log\n');
-    const plan = checkpointChanges(checkpoint).sort((x, y) => x.path.localeCompare(y.path));
+    const plan = (await checkpointChangesAsync(checkpoint)).sort((x, y) => x.path.localeCompare(y.path));
     assert.deepEqual(plan, [{ path: 'a.txt', status: 'changed' }, { path: 'b.txt', status: 'deleted' }, { path: 'new.txt', status: 'created' }]);
 
-    const { undo } = restoreCheckpoint(checkpoint);
+    const { undo } = await restoreCheckpointAsync(checkpoint);
     assert.equal(read('a.txt'), 'user edit before the turn\n', 'the file is as it was before the turn, not as committed');
     assert.equal(read('b.txt'), 'keep me\n');
     assert.ok(!fs.existsSync(path.join(dir, 'new.txt')));
     assert.ok(fs.existsSync(path.join(dir, 'ignored.log')), 'ignored files are left alone');
-    assert.equal(checkpointChanges(checkpoint).length, 0);
+    assert.equal((await checkpointChangesAsync(checkpoint)).length, 0);
 
-    restoreCheckpoint(undo!);
+    await restoreCheckpointAsync(undo!);
     assert.equal(read('a.txt'), 'AI edit\n', 'the rewind can be undone');
     assert.ok(fs.existsSync(path.join(dir, 'new.txt')) && !fs.existsSync(path.join(dir, 'b.txt')));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

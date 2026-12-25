@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { tr } from "./i18n.js";
 import { SNAPSHOT, SELECT_ALL, aiCursorScript, aiThinkingScript, describe, fileInputScript, findScript, focusScript, hasTextScript, hoverScript, scrollScript, selectScript, type PageSnapshot } from "./BrowserPage.js";
-import type { BrowserToolResult } from "./BrowserTools.js";
+import { isAppAddress, type BrowserToolResult } from "./BrowserTools.js";
 
 /**
  * Chrome or Edge on this computer, driven for the AI's browser tools. Unless the user opts into
@@ -107,6 +107,8 @@ async function context(kind: ExternalKind): Promise<BrowserContext> {
         ctx.on("close", cleanup);
         attachedBrowsers.get(ctx)?.on("disconnected", cleanup);
         if (!attaching) {
+          // Never the app's own pages: whatever runs there can do everything the user can.
+          void ctx.route((url) => isAppAddress(url.href), (route) => route.abort()).catch(() => {});
           ctx.on("page", (page) => { active.set(kind, page); watchDialogs(kind, page); });
           for (const existing of ctx.pages()) watchDialogs(kind, existing);
         }

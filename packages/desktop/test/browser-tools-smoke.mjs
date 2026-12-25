@@ -94,9 +94,11 @@ try {
   assert.ok(tools.includes('computer_list_windows') && tools.includes('computer_focus_window') && tools.includes('computer_ui_find'));
 
   steps.step('open a page; the side browser is shown');
+  // The sign stays for four seconds, so look for it while the page opens.
+  const sign = page.waitForFunction(() => document.querySelector('.preview-footer')?.textContent.includes('AI'), null, { timeout: 20000 });
   let snap = (await call('browser_open', { url: pageUrl })).content[0].text;
   assert.match(snap, /Title: Order form/);
-  await page.waitForFunction(() => document.querySelector('.preview-footer')?.textContent.includes('AI'), null, { timeout: 5000 });
+  await sign;
   await page.locator('.right-dock:visible').waitFor({ timeout: 5000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(output, 'opened.png') });

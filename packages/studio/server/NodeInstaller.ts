@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { tr } from './i18n.js';
+import { systemProgram } from './SystemPrograms.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -110,7 +111,7 @@ async function extractArchive(
   if (process.platform === 'win32') {
     // Try tar.exe first (native on Windows 10/11)
     try {
-      await execFileAsync('tar.exe', ['-xf', archiveFile, '-C', destinationDir], {
+      await execFileAsync(systemProgram('tar'), ['-xf', archiveFile, '-C', destinationDir], {
         windowsHide: true,
         signal,
       });
@@ -119,7 +120,7 @@ async function extractArchive(
       if (signal?.aborted) throw tarErr;
       // Fallback to PowerShell Expand-Archive
       await execFileAsync(
-        'powershell.exe',
+        systemProgram('powershell'),
         [
           '-NoLogo',
           '-NoProfile',

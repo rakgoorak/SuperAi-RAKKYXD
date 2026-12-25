@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const listen = (channel, callback) => { const handler = (_event, data) => callback(data); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };
+// A quick ask can arrive while the page is still loading: keep it until the page listens.
+const askListeners = new Set(), earlyAsks = [];
+ipcRenderer.on('quick:ask', (_event, text) => { if (askListeners.size) askListeners.forEach(callback => callback(text)); else earlyAsks.push(text); });
 contextBridge.exposeInMainWorld('superai', {
   isDesktop: true, platform: process.platform,
   pickFolder: () => ipcRenderer.invoke('app:folder'),
@@ -27,5 +30,5 @@ contextBridge.exposeInMainWorld('superai', {
   notify: notice => ipcRenderer.invoke('app:notify', notice),
   onNotifyOpen: callback => listen('notify:open', callback),
   quickAsk: action => ipcRenderer.invoke('quick:action', action),
-  onQuickAsk: callback => listen('quick:ask', callback),
+  onQuickAsk: callback => { askListeners.add(callback); earlyAsks.splice(0).forEach(text => callback(text)); return () => askListeners.delete(callback); },
 });

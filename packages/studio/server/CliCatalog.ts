@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { managedNodeDir, managedNodeBin, installNode22 } from "./NodeInstaller.js";
 import { managedGitCmd, bashForGit } from "./GitInstaller.js";
 import { tr } from './i18n.js';
+import { systemProgram } from './SystemPrograms.js';
 
 export { managedNodeDir, managedNodeBin, installNode22 };
 
@@ -165,6 +166,8 @@ export function findExecutable(command: string): string | null {
         dir.replace(/^"|"$/g, ""),
         command.endsWith(ext) && ext ? command : command + ext,
       );
+      // An empty or relative PATH entry means "the folder we happen to be in".
+      if (!path.isAbsolute(candidate)) continue;
       try {
         if (fs.statSync(candidate).isFile()) return candidate;
       } catch {}
@@ -276,7 +279,7 @@ export function cliLaunch(
   }
   if (process.platform === "win32" && /\.(cmd|bat)$/i.test(executable)) {
     return {
-      command: "powershell.exe",
+      command: systemProgram("powershell"),
       args: [
         "-NoLogo",
         "-NoProfile",

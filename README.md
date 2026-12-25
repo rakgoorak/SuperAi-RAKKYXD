@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>One desktop workspace for the AI coding tools you already use.</strong><br>
-  Work with Agent, Code and Chat modes across Windows and macOS.
+  Chat with one AI, ask several at once, or give them a task as a team, on Windows and macOS.
 </p>
 
 <p align="center">
@@ -33,15 +33,15 @@
 
 SuperAi &amp; RAKKYXD is an open-source desktop workspace for people who work across several AI coding assistants. It brings provider sessions, project folders, terminals and previews together so you can choose the right workflow without juggling separate app windows.
 
-It supports Claude Code, Codex, Antigravity (<code>agy</code>), OpenCode, Freebuff and local Ollama. Provider availability depends on the CLI and account you install. Freebuff is available in Code mode.
+It supports Claude Code, Codex, Antigravity (<code>agy</code>), OpenCode, Freebuff and local Ollama. Provider availability depends on the CLI and account you install. Freebuff works in a terminal. OpenRouter, DeepSeek, Groq and any other OpenAI-compatible API can be used with your own key.
 
 ## Three ways to work
 
 | Mode | Use it for | How it works |
 | :--- | :--- | :--- |
-| **Agent** | Delegating a larger project task | A Main Agent plans, asks when requirements are unclear, and can assign work to 1–6 sub-agents. File edits are an explicit choice. |
-| **Code** | Working across CLI and terminal sessions | Open multiple sessions for a project and choose the provider, model and effort for each one. |
-| **Chat** | Comparing several AI answers | Send a prompt to 1–5 Main Agents, compare attributed responses, then optionally ask for a synthesis. |
+| **AI team** | Delegating a larger project task | A Main Agent plans, asks when requirements are unclear, and can assign work to 1–6 sub-agents. File edits are an explicit choice. |
+| **Chat** | Working across CLI and terminal sessions | Open multiple sessions for a project and choose the provider, model and effort for each one. |
+| **Multi-AI Chat** | Comparing several AI answers | Send a prompt to 1–5 Main Agents, compare attributed responses, then optionally ask for a synthesis. |
 
 <p align="center">
   <img src="docs/images/agent.png" width="49%" alt="Agent mode with a Main Agent and sub-agent progress">
@@ -82,7 +82,7 @@ Choose the latest installer for your computer:
 
 Downloads do not require a GitHub account. Portable ZIP files and SHA-256 checksums are listed on the [latest release page](https://github.com/rakgoorak/SuperAi-RAKKYXD-releases/releases/latest).
 
-**Security prompt:** Windows builds are not code-signed. macOS builds are signed with a consistent project certificate (so macOS permissions stay granted across updates) and are not Apple-notarized yet, so Windows SmartScreen or macOS Gatekeeper may ask you to confirm the app. Verify the SHA-256 checksum from the same release before opening it.
+**Security prompt:** The Windows installer is not code-signed. The [Microsoft Store version](https://apps.microsoft.com/detail/9NZH79QL515K) is signed by Microsoft and opens without a prompt, but it can be several versions behind. macOS builds are signed with a consistent project certificate (so macOS permissions stay granted across updates) and are not Apple-notarized yet. Windows SmartScreen or macOS Gatekeeper may therefore ask you to confirm the app. Verify the SHA-256 checksum from the same release before opening it.
 
 ## First run
 

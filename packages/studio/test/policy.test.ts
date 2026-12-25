@@ -56,7 +56,7 @@ test('Workspace rename and delete persist and thread updates cannot overwrite id
 
 test('corrupt project storage is preserved instead of silently overwritten',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'superai-corrupt-'));const file=path.join(dir,'projects.json');
- try{fs.writeFileSync(file,'{ damaged');assert.throws(()=>new WorkspaceRegistry(file),/อ่านข้อมูล/);assert.equal(fs.readFileSync(file,'utf8'),'{ damaged');}finally{fs.rmSync(dir,{recursive:true,force:true});}
+ try{fs.writeFileSync(file,'{ damaged');const registry=new WorkspaceRegistry(file);assert.match(registry.warning||'',/เสียหาย/);const kept=fs.readdirSync(dir).filter(name=>name.includes('.broken-'));assert.equal(kept.length,1);assert.equal(fs.readFileSync(path.join(dir,kept[0]),'utf8'),'{ damaged');}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 test('failed project saves report an error and roll back in-memory changes',()=>{

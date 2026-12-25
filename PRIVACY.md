@@ -15,8 +15,8 @@ you and the AI you use.
 ## What goes to the AI providers
 
 Your prompts, the files the AI reads and the commands it runs go directly from your computer to the
-provider you choose (Anthropic, OpenAI, Google, OpenCode, OpenRouter, DeepSeek, Groq, or your own
-Ollama), using your own sign-in or API key. Their privacy policies and terms apply. An API key is
+provider you choose (Anthropic, OpenAI, Google, OpenCode, OpenRouter, DeepSeek, Groq, a custom
+provider you add, or your own Ollama), using your own sign-in or API key. Their privacy policies and terms apply. An API key is
 only ever sent to the provider it belongs to.
 
 ## What the app sends to us

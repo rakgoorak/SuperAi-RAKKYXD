@@ -8,10 +8,16 @@ import path from "node:path";
 import os from "node:os";
 import { LLMProvider, LLMMessage, LLMResponse } from "@superai-rakkyxd/core";
 import { cliLaunch, cliEnv } from "./CliCatalog.js";
+import { isCloud } from "./CloudKeys.js";
 import { modelEffortArgs } from "./Providers.js";
 import { cliAuth, isAuthFailure } from "./CliAuth.js";
 import { createCliRunStream, type TokenUsage } from './CliRunStream.js';
 import { replyLanguageRule, tr } from './i18n.js';
+import { onEnded } from './ProcessEnd.js';
+import { systemProgram } from './SystemPrograms.js';
+
+/** A step with no output at all for this long is stopped (a test run or a build can be silent for a while). */
+const SILENCE_LIMIT = 30 * 60_000;
 
 // Windows limits a command line to 32,767 characters; agy only takes the prompt as an argument.
 const INLINE_PROMPT_LIMIT = 24000;
@@ -110,8 +116,9 @@ export function cliFailure(provider: string, model: string, errors: string, outp
 export function attachmentProblem(provider: string, attachments: string[]): string {
   if (!attachments.length) return "";
   const id = provider.replace(/^cli:/, "");
+  if (isCloud(provider)) return ""; // sent as pictures and text, see ApiAttachments
   if (!provider.startsWith("cli:"))
-    return tr("รุ่น Ollama บนเครื่องและ API นอกอ่านรูปหรือ PDF ที่แนบไม่ได้ กรุณาเลือก Claude Code, Codex หรือ OpenCode ในการตั้งค่า หรือส่งไฟล์ในโหมดโค้ด");
+    return tr("รุ่น Ollama บนเครื่องอ่านรูปหรือ PDF ที่แนบไม่ได้ กรุณาเลือก Claude, ChatGPT, OpenCode หรือผู้ให้บริการ API ในการตั้งค่า");
   if (!["claude-code", "codex", "opencode", "antigravity"].includes(id))
     return tr("CLI นี้รับไฟล์แนบในโหมดสนทนาไม่ได้ กรุณาใช้โหมดโค้ดแล้วแนบไฟล์ใน session");
   if (id === "codex" && attachments.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file)))
@@ -159,7 +166,7 @@ export class CliProvider implements LLMProvider {
       catch (error) { if (this.signal.aborted) throw new Error(tr("ยกเลิกงานแล้ว")); throw error; }
       if (this.signal.aborted) throw new Error(tr("ยกเลิกงานแล้ว"));
       const inline = longInline && inputFile
-        ? `Read the full request from the file "${inputFile}" and follow it. Answer in Thai.`
+        ? `Read the full request from the file "${inputFile}" and follow it. ${replyLanguageRule(prompt)}`
         : prompt;
       const promptArgs = promptArguments(id, this.allowTools, inputFile, this.modelOverride, this.allowReadTools, this.attachments, { effort: this.effort, prompt: inline });
       // Windows: without this Codex drops to read-only on a home that has no sandbox set up.
@@ -195,18 +202,23 @@ export class CliProvider implements LLMProvider {
         const kill = () => {
           if (process.platform === "win32" && proc.pid)
             execFile(
-              "taskkill",
+              systemProgram("taskkill"),
               ["/pid", String(proc.pid), "/t", "/f"],
               { windowsHide: true },
               () => {},
             );
           else if(proc.pid) {try{process.kill(-proc.pid,'SIGKILL');}catch{proc.kill();}}
         };
-        const timeout = setTimeout(kill, 600000);
+        // Only silence ends a step: a long job that keeps reporting is left to work.
+        let silent = false, ended = false;
+        const watch = () => setTimeout(() => { silent = true; kill(); }, SILENCE_LIMIT);
+        let timeout = watch();
+        const active = () => { clearTimeout(timeout); timeout = watch(); };
         this.signal.addEventListener("abort", kill, { once: true });
         if (this.signal.aborted) kill();
         proc.stdout.on("data", (chunk) => {
-          if (this.signal.aborted) return;
+          if (this.signal.aborted || ended) return;
+          active();
           const text = chunk.toString("utf8");
           if (parser) {
             pending += text;
@@ -217,9 +229,10 @@ export class CliProvider implements LLMProvider {
         });
         proc.stderr.on(
           "data",
-          (chunk) => (errors = (errors + chunk.toString("utf8")).slice(-4000)),
+          (chunk) => { if (!ended) active(); errors = (errors + chunk.toString("utf8")).slice(-4000); },
         );
         const finish = () => {
+          ended = true;
           clearTimeout(timeout);
           this.signal.removeEventListener("abort", kill);
         };
@@ -227,9 +240,10 @@ export class CliProvider implements LLMProvider {
           finish();
           reject(err);
         });
-        proc.on("close", (code) => {
+        onEnded(proc, (code) => {
           finish();
           if (this.signal.aborted) return reject(new Error(tr("ยกเลิกงานแล้ว")));
+          if (silent) return reject(new Error(tr`${this.model}: ไม่มีความคืบหน้านาน ${SILENCE_LIMIT / 60000} นาที แอปจึงหยุดขั้นตอนนี้ ลองส่งใหม่หรือแบ่งงานให้เล็กลง`));
           if (parser && pending.trim()) parser.line(pending);
           const parsed = parser?.result();
           if (parsed?.usage) this.onUsage?.(parsed.usage);

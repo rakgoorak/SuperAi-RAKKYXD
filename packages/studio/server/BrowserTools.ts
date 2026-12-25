@@ -85,6 +85,16 @@ export const COMPUTER_TOOLS = [
 
 export const READ_ONLY_BROWSER_TOOLS = ["browser_open", "browser_snapshot", "browser_hover", "browser_screenshot", "browser_console", "browser_scroll", "browser_back", "browser_forward", "browser_tabs", "browser_wait"];
 
+/** Tools that run code in a page or hand it a file from this computer. */
+export const GUARDED_BROWSER_TOOLS = ["browser_eval", "browser_upload"];
+/** What a chat may do in the browser: "read" only looks; "ask" leaves out what its CLI could not ask the user about. */
+export type BrowserAccess = "all" | "ask" | "read";
+export function browserToolsFor(access: string) {
+  if (access === "read") return BROWSER_TOOLS.filter((t) => READ_ONLY_BROWSER_TOOLS.includes(t.name));
+  const all = [...BROWSER_TOOLS, ...COMPUTER_TOOLS];
+  return access === "ask" ? all.filter((t) => !GUARDED_BROWSER_TOOLS.includes(t.name)) : all;
+}
+
 let handler: BrowserHandler | undefined;
 let base = "";
 const token = randomBytes(24).toString("hex");
@@ -93,9 +103,17 @@ export function registerBrowserHandler(fn: BrowserHandler | undefined) { handler
 export const browserHandler = () => handler;
 export const browserToken = () => token;
 export function setBrowserBase(url: string) { base = url; }
+/** The app's own pages: the AI's browser must not open them, they can do everything the user can. */
+export function isAppAddress(address: string): boolean {
+  if (!base) return false;
+  try {
+    const url = new URL(address);
+    return url.port === new URL(base).port && /^(localhost|.*\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\]|\[::ffff:7f[\da-f]{2}:[\da-f]+\])\.?$/i.test(url.hostname);
+  } catch { return false; }
+}
 
 /** How a CLI starts the MCP server; null when there is no browser to drive (not the desktop app). */
-export function browserMcpLaunch(chatId = ""): { command: string; args: string[]; env: Record<string, string> } | null {
+export function browserMcpLaunch(chatId = "", access: BrowserAccess = "all"): { command: string; args: string[]; env: Record<string, string> } | null {
   // Chrome / Edge work without the desktop app; the panel needs it (its tools then say so).
   if (!base) return null;
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "BrowserMcp.js");
@@ -103,18 +121,18 @@ export function browserMcpLaunch(chatId = ""): { command: string; args: string[]
   const env: Record<string, string> = { SUPERAI_BROWSER_URL: base, SUPERAI_BROWSER_TOKEN: token };
   if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
   // The chat id lets the app ask "chat X wants to control the computer" and remember the answer per chat.
-  return { command: process.execPath, args: chatId ? [script, "--chat", chatId] : [script], env };
+  return { command: process.execPath, args: [script, ...(chatId ? ["--chat", chatId] : []), ...(access === "all" ? [] : ["--tools", access])], env };
 }
 
 /** Claude Code: --mcp-config takes the JSON itself. */
-export function claudeBrowserArgs(chatId = ""): string[] {
-  const launch = browserMcpLaunch(chatId);
+export function claudeBrowserArgs(chatId = "", access?: BrowserAccess): string[] {
+  const launch = browserMcpLaunch(chatId, access);
   return launch ? ["--mcp-config", JSON.stringify({ mcpServers: { [BROWSER_MCP]: { type: "stdio", ...launch } } })] : [];
 }
 
 /** Codex: config overrides on the command line. Values are TOML, and JSON strings are valid TOML strings. */
-export function codexBrowserArgs(chatId = ""): string[] {
-  const launch = browserMcpLaunch(chatId);
+export function codexBrowserArgs(chatId = "", access?: BrowserAccess): string[] {
+  const launch = browserMcpLaunch(chatId, access);
   if (!launch) return [];
   const key = `mcp_servers.${BROWSER_MCP}`;
   const env = Object.entries(launch.env).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(", ");
@@ -125,8 +143,8 @@ export function codexBrowserArgs(chatId = ""): string[] {
 }
 
 /** OpenCode: merged into OPENCODE_CONFIG_CONTENT. */
-export function withOpenCodeBrowser(config: string | undefined, chatId = ""): string | undefined {
-  const launch = browserMcpLaunch(chatId);
+export function withOpenCodeBrowser(config: string | undefined, chatId = "", access?: BrowserAccess): string | undefined {
+  const launch = browserMcpLaunch(chatId, access);
   if (!launch) return config;
   let data: Record<string, any> = {};
   if (config?.trim()) {
@@ -168,8 +186,8 @@ export function cleanupAntigravityBrowserConfigs() {
  * Antigravity CLI (\`agy\`): per-session temporary workspace plugin mounted via \`--add-dir\` so
  * Antigravity receives \`superai-browser\` without modifying \`~/.gemini/config/\`.
  */
-export function antigravityBrowserArgs(chatId = ""): string[] {
-  const launch = browserMcpLaunch(chatId);
+export function antigravityBrowserArgs(chatId = "", access?: BrowserAccess): string[] {
+  const launch = browserMcpLaunch(chatId, access);
   if (!launch) return [];
   if (!cleanupRegistered) {
     cleanupRegistered = true;

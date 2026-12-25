@@ -64,7 +64,7 @@ export function ProjectFilePreview({ request }: { request: FilePreviewRequest })
   const allowOutside = async () => {
     if (!outside) return;
     try {
-      const response = await fetch('/api/preview-file/allow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: outside.file }) });
+      const response = await fetch('/api/preview-file/allow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: outside.file, confirmed: true }) });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || tr("เปิดไฟล์นี้ไม่ได้ กรุณาตรวจที่อยู่ไฟล์"));
       setRevision(value => value + 1);
     } catch (error) { setOutside(undefined); setProblem((error as Error).message); }

@@ -60,7 +60,7 @@ export function ChatConfigEditor({ workspaceId, clis, ollamaModels, disabled, on
       <div className="summarizer-row">
         <label className="tool-permission">
           <input type="checkbox" checked={!!config.summarizer} disabled={disabled}
-            onChange={(e) => setConfig((c) => ({ ...c, summarizer: e.target.checked ? seatFor(c.panel[0]?.provider.slice(4) || HEADLESS[0], tr("ผู้สรุป")) : null }))} />
+            onChange={(e) => setConfig((c) => ({ ...c, summarizer: e.target.checked ? c.panel[0] ? { ...c.panel[0], name: tr("ผู้สรุป") } : seatFor(HEADLESS[0], tr("ผู้สรุป")) : null }))} />
           {tr("ให้ AI สรุปผลรวม")}
         </label>
         {config.summarizer && (

@@ -41,6 +41,28 @@ try {
   await new Promise(r => setTimeout(r, 500));
   assert.equal(sent.length, 1, 'Esc closes without sending');
   passed.push('Esc closes without sending');
+
+  // Everyday use: the app was last closed with another chat open, half a message typed for a new one.
+  sent.length = 0;
+  const other = { id: 'other-1', name: 'Other', agentType: 'codex', status: 'running', createdAt: Date.now(), view: 'chat', cwd: data };
+  const project = await page.evaluate(async () => (await (await fetch('/api/workspaces')).json())[0].id);
+  await page.route('**/api/terminals', route => route.request().method() === 'GET' ? route.fulfill({ json: [{ ...other, wsId: project }] }) : route.fallback());
+  await page.evaluate(id => {
+    localStorage.setItem('superai-workspace', id); localStorage.setItem('superai-selected', 'other-1');
+    localStorage.setItem('superai-drafts-v1', JSON.stringify({ [JSON.stringify([id, 'code', 'active', ''])]: 'HALF_TYPED' }));
+  }, project);
+  for (const mode of ['code', 'agent']) {
+    await page.evaluate(value => localStorage.setItem('superai-mode', value), mode);
+    await page.reload(); await page.waitForSelector('.app-shell');
+    const before = sent.length;
+    await page.evaluate(() => window.superai.quickAsk('open'));
+    await box.locator('textarea').fill(`ASK_FROM_${mode}`);
+    await box.locator('textarea').press('Enter');
+    for (let i = 0; i < 150 && sent.length === before; i++) await new Promise(r => setTimeout(r, 100));
+    assert.equal(sent[before]?.text, `ASK_FROM_${mode}`, `the text is sent when the app opened on another chat (${mode})`);
+    await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('superai-drafts-v1') || '{}')).join() === 'HALF_TYPED', null, { timeout: 5000 });
+  }
+  passed.push('it works with another chat open, right after a start, and keeps text typed before');
   console.log(JSON.stringify({ passed }, null, 1));
 } finally {
   await app.close().catch(() => {});

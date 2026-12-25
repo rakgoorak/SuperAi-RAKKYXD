@@ -30,6 +30,12 @@ try {
   await assert.rejects(fs.readFile(file), 'no id is stored before the answer');
   passed.push('first launch asks, and nothing is stored before the answer');
   await page.screenshot({ path: path.join(data, 'consent.png') });
+  const covered = await page.evaluate(() => [...document.querySelectorAll('.sidebar-bottom button, .sidebar-bottom a')].filter(el => {
+    const r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !(el === top || el.contains(top));
+  }).map(el => el.textContent.trim()));
+  assert.deepEqual(covered, [], 'the question leaves the side bar buttons free');
+  passed.push('the question leaves the side bar buttons free');
 
   await card.getByRole('button', { name: 'Deny', exact: true }).click();
   await card.waitFor({ state: 'hidden' });

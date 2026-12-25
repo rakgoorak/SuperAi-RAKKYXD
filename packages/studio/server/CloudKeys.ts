@@ -1,5 +1,6 @@
 import { CredentialStore, OpenAiCompatibleProvider } from "@superai-rakkyxd/core";
 import { customProviders, isCustom } from './CustomProviders.js';
+import { explainApiError } from './ApiConversation.js';
 import { tr } from './i18n.js';
 
 /** API providers the user connects with their own key. Addresses are fixed: a key only ever goes to its provider. */
@@ -53,7 +54,7 @@ export class CloudKeys {
     if (!key) throw new Error(tr("ยังไม่ได้เชื่อมต่อ API Key ของผู้ให้บริการนี้"));
     const custom = customProviders.get(id);
     if (!model && custom) model = custom.models[0];
-    return new OpenAiCompatibleProvider({ providerId: id, apiKey: key, baseURL: p.base, model, signal, throwErrors: true,
+    return new OpenAiCompatibleProvider({ providerId: id, name: p.name, apiKey: key, baseURL: p.base, model, signal, throwErrors: true,
       ...(custom ? { approvedOrigins: [new URL(custom.baseURL).origin] } : {}) });
   }
 
@@ -108,6 +109,12 @@ export class CloudKeys {
   async test(id: string): Promise<void> {
     const key = this.key(id);
     if (!key) throw new Error(tr("ยังไม่ได้ใส่ API Key"));
+    // The user typed the address and the model: only a real question shows that both are right.
+    if (isCustom(id)) {
+      const provider = this.create(id, undefined, AbortSignal.timeout(60_000));
+      await provider.generate([{ role: 'user', content: 'Reply with OK.' }]).catch((error) => { throw explainApiError(error, provider.name); });
+      return;
+    }
     await this.request(id, this.provider(id).check, key);
   }
 

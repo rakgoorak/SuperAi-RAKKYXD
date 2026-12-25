@@ -1,8 +1,9 @@
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BaseTool, ExecutionContext, ToolResult } from './BaseTool.js';
+import { programPath } from './programs.js';
 
-const execAsync = promisify(exec);
+const run = promisify(execFile);
 
 export interface GitArgs {
   action: 'status' | 'diff' | 'commit' | 'branch' | 'create_worktree' | 'remove_worktree';
@@ -31,67 +32,36 @@ export class GitTool extends BaseTool {
 
   async execute(args: GitArgs, context: ExecutionContext): Promise<ToolResult> {
     const cwd = context.cwd || process.cwd();
+    // No shell in between: a message or a name reaches git exactly as written.
+    const git = async (...parameters: string[]) =>
+      (await run(programPath('git'), ['--no-pager', ...parameters], { cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 120_000, signal: context.signal })).stdout.trim();
+    const failed = (error: string): ToolResult => ({ success: false, output: '', error });
 
     try {
       switch (args.action) {
-        case 'status': {
-          const { stdout } = await execAsync('git status --short', { cwd });
-          return {
-            success: true,
-            output: stdout.trim() || 'Working tree clean (no changes).',
-          };
-        }
-
-        case 'diff': {
-          const { stdout } = await execAsync('git diff', { cwd });
-          return {
-            success: true,
-            output: stdout.trim() || 'No unstaged diffs.',
-          };
-        }
-
-        case 'commit': {
-          if (!args.message) {
-            return { success: false, output: '', error: 'Commit message required.' };
-          }
-          await execAsync('git add -A', { cwd });
-          const { stdout } = await execAsync(`git commit -m "${args.message.replace(/"/g, '\\"')}"`, { cwd });
-          return { success: true, output: stdout.trim() };
-        }
-
-        case 'branch': {
-          const { stdout } = await execAsync('git branch --show-current', { cwd });
-          return { success: true, output: `Current branch: ${stdout.trim()}` };
-        }
-
-        case 'create_worktree': {
-          if (!args.path || !args.branchName) {
-            return { success: false, output: '', error: 'path and branchName required for create_worktree.' };
-          }
-          const { stdout } = await execAsync(
-            `git worktree add -b ${args.branchName} "${args.path}"`,
-            { cwd }
-          );
-          return { success: true, output: stdout.trim() || `Worktree created at ${args.path}` };
-        }
-
-        case 'remove_worktree': {
-          if (!args.path) {
-            return { success: false, output: '', error: 'path required for remove_worktree.' };
-          }
-          const { stdout } = await execAsync(`git worktree remove --force "${args.path}"`, { cwd });
-          return { success: true, output: stdout.trim() || `Worktree removed from ${args.path}` };
-        }
-
+        case 'status':
+          return { success: true, output: await git('status', '--short') || 'Working tree clean (no changes).' };
+        case 'diff':
+          return { success: true, output: await git('diff', '--no-ext-diff', '--no-textconv') || 'No unstaged diffs.' };
+        case 'commit':
+          if (!args.message) return failed('Commit message required.');
+          await git('add', '-A');
+          return { success: true, output: await git('commit', '-m', args.message) };
+        case 'branch':
+          return { success: true, output: `Current branch: ${await git('branch', '--show-current')}` };
+        case 'create_worktree':
+          if (!args.path || !args.branchName) return failed('path and branchName required for create_worktree.');
+          if (args.branchName.startsWith('-')) return failed(`Invalid branch name: ${args.branchName}`);
+          return { success: true, output: await git('worktree', 'add', '-b', args.branchName, '--', args.path) || `Worktree created at ${args.path}` };
+        case 'remove_worktree':
+          if (!args.path) return failed('path required for remove_worktree.');
+          // Without --force git keeps a worktree that still has uncommitted work.
+          return { success: true, output: await git('worktree', 'remove', '--', args.path) || `Worktree removed from ${args.path}` };
         default:
-          return { success: false, output: '', error: `Unsupported git action: ${(args as any).action}` };
+          return failed(`Unsupported git action: ${(args as any).action}`);
       }
     } catch (err: any) {
-      return {
-        success: false,
-        output: '',
-        error: `Git error: ${err.message}`,
-      };
+      return failed(`Git error: ${String(err.stderr || err.message).trim()}`);
     }
   }
 }

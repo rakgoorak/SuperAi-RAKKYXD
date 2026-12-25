@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, type Run, type Session, type Workspace } from '../api';
-import { HEADLESS } from '../providers';
+import { HEADLESS, isCloud } from '../providers';
 import { chatHistoryEntries, recentConversations, runHistoryEntries, type HistoryEntry, type HistoryMessage } from '../historyEntries';
 import { providerIdentity } from '../providerIdentity';
 import { ProviderBadge } from './ProviderBadge';
@@ -23,7 +23,7 @@ export function HistoryPanel({ workspaces, sessions, onSelect }: { workspaces: W
     setLoading(true); setProblem('');
     const loads: Promise<HistoryEntry[]>[] = [
       ...workspaces.map(ws => api<Run[]>(`/api/conversations/${ws.id}`).then(runHistoryEntries)),
-      ...sessions.filter(s => s.wsId && !s.authOnly).map(session => HEADLESS.includes(session.agentType)
+      ...sessions.filter(s => s.wsId && !s.authOnly).map(session => HEADLESS.includes(session.agentType) || isCloud(session.agentType)
         ? api<{ items: HistoryMessage[] }>(`/api/terminals/${session.id}/chat`).then(chat => chatHistoryEntries(session, chat.items))
         : Promise.resolve(chatHistoryEntries(session, []))),
     ];

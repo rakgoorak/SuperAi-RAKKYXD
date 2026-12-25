@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { stageApp } from './stage-app.mjs';
+import { signWindows } from './sign-windows.mjs';
 
 const require = createRequire(import.meta.url);
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
@@ -27,23 +28,7 @@ if (platform === 'windows') {
       'file-version': version, 'product-version': version,
     });
     await stageApp(path.join(destination, 'resources', 'app'));
-    const winCert = process.env.WIN_CERT_FILE || process.env.CSC_LINK;
-    const winPass = process.env.WIN_CERT_PASSWORD || process.env.CSC_KEY_PASSWORD;
-    const signtool = process.env.SIGNTOOL_PATH || 'signtool.exe';
-    if (winCert) {
-      console.log(`Signing executable ${main} with signtool...`);
-      const args = ['sign', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/f', winCert];
-      if (winPass) args.push('/p', winPass);
-      args.push(main);
-      try {
-        execFileSync(signtool, args, { stdio: 'inherit' });
-        console.log('Signed Windows executable successfully.');
-      } catch (e) {
-        console.warn(`signtool signing failed: ${e.message}`);
-      }
-    } else {
-      console.log('[Security Notice] Windows executable is unsigned. To prevent SmartScreen warnings, set WIN_CERT_FILE and WIN_CERT_PASSWORD.');
-    }
+    signWindows(main);
   } else {
     // Cross-package Windows on macOS using @electron/packager
     const { packager } = await import('@electron/packager');

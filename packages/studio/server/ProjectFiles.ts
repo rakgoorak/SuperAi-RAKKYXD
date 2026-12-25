@@ -2,10 +2,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitLookEnv, gitProgram } from './SafeGit.js';
 
 const exec = promisify(execFile);
 
+/** More than this no list in the window can show. */
+export const MAX_FILES = 20_000;
 const IGNORED_NAMES = new Set([
   '.git',
   'node_modules',
@@ -19,7 +21,8 @@ const IGNORED_NAMES = new Set([
   'coverage',
 ]);
 
-export async function listProjectFiles(root: string, query = ''): Promise<{ files: string[] }> {
+/** `limit`: a menu shows a few matches; the file explorer asks for the whole project. */
+export async function listProjectFiles(root: string, query = '', limit = 60): Promise<{ files: string[]; truncated?: boolean }> {
   let base: string;
   try {
     base = await fs.realpath(root);
@@ -31,11 +34,10 @@ export async function listProjectFiles(root: string, query = ''): Promise<{ file
 
   // Try git first if repository exists
   try {
-    const gitBin = findExecutable('git') || 'git';
     const output = (
-      await exec(gitBin, ['--no-pager', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+      await exec(gitProgram(), ['--no-pager', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
         cwd: base,
-        env: { ...process.env, ...cliEnv() },
+        env: await gitLookEnv(base),
         timeout: 5000,
         maxBuffer: 8 * 1024 * 1024,
         windowsHide: true,
@@ -45,7 +47,7 @@ export async function listProjectFiles(root: string, query = ''): Promise<{ file
   } catch {
     // Fallback: directory crawl
     async function crawl(dir: string, rel: string, depth = 0): Promise<void> {
-      if (depth > 6 || files.length >= 1000) return;
+      if (depth > 12 || files.length >= MAX_FILES) return;
       try {
         const entries = await fs.readdir(dir, { withFileTypes: true });
         for (const entry of entries) {
@@ -56,7 +58,7 @@ export async function listProjectFiles(root: string, query = ''): Promise<{ file
             await crawl(path.join(dir, entry.name), entryRel, depth + 1);
           } else if (entry.isFile()) {
             files.push(entryRel);
-            if (files.length >= 1000) break;
+            if (files.length >= MAX_FILES) break;
           }
         }
       } catch {
@@ -87,5 +89,5 @@ export async function listProjectFiles(root: string, query = ''): Promise<{ file
     });
   }
 
-  return { files: files.slice(0, 60) };
+  return { files: files.slice(0, limit), ...(files.length > limit ? { truncated: true } : {}) };
 }

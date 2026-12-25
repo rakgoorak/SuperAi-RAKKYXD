@@ -208,6 +208,8 @@ export function RightDock({
     }
   };
 
+  const [filesOpened, setFilesOpened] = useState(false);
+  useEffect(() => { if (open && view === 'files') setFilesOpened(true); }, [open, view]);
   const activeCount = sessions.filter(isSessionActive).length;
   const stoppedCount = sessions.filter(s => !isSessionActive(s)).length;
 
@@ -267,12 +269,17 @@ export function RightDock({
           workspaceId={workspace?.id}
         />
       </div>
-      {view === 'files' && (
-        <FileExplorerPanel
-          workspace={workspace}
-          onOpenFile={onOpenFile}
-          onError={onError}
-        />
+      {/* Stays mounted once opened: a file being edited there must survive a look at another tab. */}
+      {filesOpened && (
+        <div className={`dock-files ${view === 'files' ? '' : 'not-visible'}`}>
+          <FileExplorerPanel
+            active={open && view === 'files'}
+            workspace={workspace}
+            workspaces={workspaces}
+            onOpenFile={onOpenFile}
+            onError={onError}
+          />
+        </div>
       )}
       {view !== 'browser' && view !== 'files' && (
         <div className="dock-content">

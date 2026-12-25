@@ -159,9 +159,9 @@ try {
   const bannerText = await mergeBanner.locator('.worktree-merge-header').innerText();
   check(bannerText.includes('feature-parallel-test') && bannerText.includes('main'), 'Smart Merge Banner shows source branch and target main');
 
-  // 4. Verify checkbox "ลบ Worktree หลังรวมเสร็จ" is checked by default
+  // 4. "ลบ Worktree หลังรวมเสร็จ" is the user's choice: off until they tick it
   const checkbox = mergeBanner.locator('.worktree-delete-checkbox input[type="checkbox"]');
-  check(await checkbox.isChecked(), 'Auto-delete worktree checkbox is present and checked');
+  check(await checkbox.isVisible() && !(await checkbox.isChecked()), 'The worktree is kept after a merge unless the user asks');
 
   // 5. Click the "รวมโค้ดเข้า main ทันที (Merge)" button
   const mergeButton = mergeBanner.getByRole('button', { name: /รวมโค้ดเข้า main ทันที/ });

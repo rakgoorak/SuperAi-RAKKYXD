@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitLookEnv, gitProgram } from './SafeGit.js';
 const exec = promisify(execFile);
 
 /** Read only: the caller supplies a registered workspace/session directory, never a query path. */
 export async function workingContext(cwd: string) {
-  const git = (args: string[]) => exec(findExecutable('git') || 'git', args, { cwd, env: { ...process.env, ...cliEnv() }, windowsHide: true, timeout: 5000, maxBuffer: 65536 });
+  const git = async (args: string[]) => exec(gitProgram(), args, { cwd, env: await gitLookEnv(cwd), windowsHide: true, timeout: 5000, maxBuffer: 65536 });
   try {
     await git(['rev-parse', '--is-inside-work-tree']);
     try {

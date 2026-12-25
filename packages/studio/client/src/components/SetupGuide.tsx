@@ -6,7 +6,9 @@ import { CONNECTABLE, ConnectAi, type Connection } from "./ConnectAi";
 import "../beginner-experience.css";
 import { tr, useTranslation } from '../i18n';
 
-export function setupNeeded(clis: Cli[], workspaces: Workspace[]) {
+/** `hasApi`: someone who chats with their own API key needs no CLI, and no Node for one. */
+export function setupNeeded(clis: Cli[], workspaces: Workspace[], hasApi = false) {
+  if (hasApi) return false;
   return !(clis[0]?.nodeReady ?? true) || !clis.some(c => CONNECTABLE.includes(c.id) && c.available) || !workspaces.length || !defaultsConfirmed();
 }
 interface Props {

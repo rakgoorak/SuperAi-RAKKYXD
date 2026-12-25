@@ -82,7 +82,7 @@ function CustomProviderForm({ onNotice }: { onNotice: (message: string) => void 
       event.preventDefault(); setBusy(true); setProblem('');
       try {
         await api('/api/custom-providers', { method: 'POST', body: JSON.stringify({ name, baseURL, key, models: models.split(/[\n,]+/).map(value => value.trim()).filter(Boolean) }) });
-        setKey(''); setName(''); setBaseURL(''); setModels(''); setOpen(false); notifyCloudKeysChanged(); onNotice(tr("เพิ่ม Custom Provider แล้ว เลือกใช้ตอนเปิดห้องคุยใหม่ได้"));
+        setKey(''); setName(''); setBaseURL(''); setModels(''); setOpen(false); notifyCloudKeysChanged(); onNotice(tr`เพิ่ม ${name.trim()} แล้ว เลือกใช้ได้จากเมนู AI ใต้ช่องพิมพ์`);
       } catch (error) { setProblem((error as Error).message); }
       finally { setBusy(false); }
     }}>

@@ -55,6 +55,13 @@ test('tray Exit and external app.quit allow the window to close', () => {
   assert.equal(external.close(), false, 'updater and OS quit must not hide instead');
 });
 
+test('an exit the user takes back leaves X hiding the window as before', () => {
+  const f = fixture();
+  f.app.emit('before-quit', { defaultPrevented: true });
+  assert.equal(f.close(), true);
+  assert.equal(f.window.hidden, true);
+});
+
 test('session end quits and final shutdown destroys the tray and removes listeners', () => {
   const f = fixture();
   f.window.emit('session-end');

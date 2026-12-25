@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -21,6 +21,8 @@ import {
   type SelfHealResult,
   type Session,
 } from '../api';
+import { chatPrefs } from '../chatControls';
+import { useModalFocus } from '../modalFocus';
 import { tr } from '../i18n';
 
 export function SelfHealingModal({
@@ -34,7 +36,7 @@ export function SelfHealingModal({
   onClose: () => void;
   onSelectSession?: (id: string) => void;
 }) {
-  const [command, setCommand] = useState('npm test');
+  const [command, setCommand] = useState(''); // empty: the server picks the project's own test command
   const [selectedSessionId, setSelectedSessionId] = useState(sessions[0]?.id || '');
   const [isRunning, setIsRunning] = useState(false);
   const [currentStep, setCurrentStep] = useState<'idle' | 'verifying' | 'healing'>('idle');
@@ -46,26 +48,35 @@ export function SelfHealingModal({
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [problem, setProblem] = useState('');
 
-  // Initial verification on mount
-  useEffect(() => {
-    handleRunVerify();
-  }, [workspaceId]);
+  const running = useRef<AbortController | null>(null);
+  const panel = useModalFocus<HTMLDivElement>(onClose);
+  // Nothing runs until the user asks for it: a test command can take long or change files.
+  useEffect(() => () => running.current?.abort(), [workspaceId]);
+  const begin = () => { running.current?.abort(); return (running.current = new AbortController()).signal; };
+  /** What to say about a run that did not finish, which is neither a pass nor a failure. */
+  const stoppedText = (res: VerificationResult) => res.stopped === 'timeout'
+    ? tr("คำสั่งทดสอบใช้เวลานานเกินไปจึงถูกหยุด ยังไม่รู้ว่าผ่านหรือไม่ผ่าน")
+    : tr("หยุดตามที่คุณสั่งแล้ว");
 
   const handleRunVerify = async () => {
     setIsRunning(true);
     setCurrentStep('verifying');
     setStatusMessage(tr("กำลังรันคำสั่งตรวจสอบโปรเจกต์..."));
     setProblem('');
+    const signal = begin();
     try {
-      const res = await verifyProject(workspaceId, command);
+      const res = await verifyProject(workspaceId, command, signal);
       setVerifyResult(res);
-      if (res.passed) {
+      if (res.stopped) {
+        setStatusMessage(stoppedText(res));
+      } else if (res.passed) {
         setStatusMessage(tr("✓ การทดสอบทั้งหมดผ่านสมบูรณ์ 100%"));
       } else {
         setStatusMessage(tr`พบข้อผิดพลาดในการทดสอบ (Exit code ${res.exitCode})`);
       }
     } catch (err: any) {
-      setProblem(err.message);
+      if (signal.aborted) setStatusMessage(tr("หยุดตามที่คุณสั่งแล้ว"));
+      else setProblem(err.message);
     } finally {
       setIsRunning(false);
       setCurrentStep('idle');
@@ -77,6 +88,12 @@ export function SelfHealingModal({
       setProblem(tr("กรุณาเลือก Agent ที่ต้องการให้ทำการแก้ไขโค้ด"));
       return;
     }
+    const { model, effort, permission } = chatPrefs(selectedSessionId);
+    if (permission === 'read') {
+      setProblem(tr("แชตนี้ตั้งสิทธิ์เป็นอ่านอย่างเดียว AI จึงแก้ไฟล์ไม่ได้ เปลี่ยนสิทธิ์ของแชตก่อน หรือเลือกแชตอื่น"));
+      return;
+    }
+    const signal = begin();
     setIsRunning(true);
     setCurrentStep('healing');
     setStatusMessage(tr("เริ่มต้น Self-Healing Loop: กำลังทดสอบและส่งผลให้ AI แก้ไขโค้ดอัตโนมัติ..."));
@@ -86,9 +103,14 @@ export function SelfHealingModal({
         sessionId: selectedSessionId,
         command,
         maxAttempts,
-      });
+        model,
+        effort,
+        permission,
+      }, signal);
       setHealResult(res);
-      if (res.success) {
+      if (res.attempts.at(-1)?.verification.stopped) {
+        setStatusMessage(res.error || '');
+      } else if (res.success) {
         setStatusMessage(tr`✓ ซ่อมแซมโค้ดสำเร็จในรอบที่ ${res.totalAttempts}! การทดสอบผ่านสมบูรณ์`);
       } else {
         setStatusMessage(tr`ไม่สามารถแก้โค้ดให้ผ่านได้หลังพยายาม ${res.totalAttempts} รอบ`);
@@ -98,7 +120,8 @@ export function SelfHealingModal({
         setVerifyResult(res.attempts[res.attempts.length - 1].verification);
       }
     } catch (err: any) {
-      setProblem(err.message);
+      if (signal.aborted) setStatusMessage(tr("หยุดตามที่คุณสั่งแล้ว"));
+      else setProblem(err.message);
     } finally {
       setIsRunning(false);
       setCurrentStep('idle');
@@ -114,7 +137,7 @@ export function SelfHealingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="flex flex-col w-full max-w-2xl max-h-[85vh] bg-[#14191e] border border-white/10 rounded-xl shadow-2xl overflow-hidden text-slate-200 text-sm">
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="self-heal-title" className="flex flex-col w-full max-w-2xl max-h-[85vh] bg-[#14191e] border border-white/10 rounded-xl shadow-2xl overflow-hidden text-slate-200 text-sm">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-[#171d23]">
           <div className="flex items-center gap-2.5">
@@ -122,7 +145,7 @@ export function SelfHealingModal({
               <Activity size={18} />
             </div>
             <div>
-              <h3 className="font-semibold text-slate-100 text-base flex items-center gap-2">
+              <h3 id="self-heal-title" className="font-semibold text-slate-100 text-base flex items-center gap-2">
                 Self-Healing Loop
                 <span className="text-[10px] font-medium tracking-wide uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
                   Auto-Repair
@@ -135,6 +158,8 @@ export function SelfHealingModal({
           </div>
           <button
             onClick={onClose}
+            aria-label={tr("ปิดหน้าต่าง")}
+            title={tr("ปิดหน้าต่าง")}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-colors"
           >
             <X size={18} />
@@ -146,18 +171,19 @@ export function SelfHealingModal({
           {/* Controls bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-lg bg-white/[0.02] border border-white/5">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label htmlFor="self-heal-command" className="block text-xs font-medium text-slate-400 mb-1.5">
                 {tr("คำสั่งทดสอบ (Verification Command):")}
               </label>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                   <Terminal size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
                   <input
+                    id="self-heal-command"
                     type="text"
                     value={command}
                     onChange={(e) => setCommand(e.target.value)}
                     disabled={isRunning}
-                    placeholder={tr("เช่น npm test หรือ npm run build")}
+                    placeholder={tr("เว้นว่างไว้ = เลือกให้ตามโปรเจกต์ (เช่น npm test)")}
                     className="w-full pl-8 pr-3 py-1.5 bg-[#0e1216] border border-white/10 rounded-md text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500/50"
                   />
                 </div>
@@ -165,10 +191,11 @@ export function SelfHealingModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label htmlFor="self-heal-agent" className="block text-xs font-medium text-slate-400 mb-1.5">
                 {tr("Agent ที่จะสั่งให้ซ่อมโค้ด:")}
               </label>
               <select
+                id="self-heal-agent"
                 value={selectedSessionId}
                 onChange={(e) => setSelectedSessionId(e.target.value)}
                 disabled={isRunning || !sessions.length}
@@ -187,6 +214,7 @@ export function SelfHealingModal({
           <div className="flex items-center justify-between px-3.5 py-2 rounded-lg bg-white/[0.02] border border-white/5 text-xs text-slate-400">
             <span>{tr("จำนวนรอบสูงสุดที่อนุญาตให้ AI ลองแก้ (Max Attempts):")}</span>
             <select
+              aria-label={tr("จำนวนรอบสูงสุดที่อนุญาตให้ AI ลองแก้ (Max Attempts):")}
               value={maxAttempts}
               onChange={(e) => setMaxAttempts(Number(e.target.value))}
               disabled={isRunning}
@@ -202,6 +230,7 @@ export function SelfHealingModal({
           {/* Status Banner */}
           {statusMessage && (
             <div
+              role="status"
               className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg text-xs font-medium border ${
                 verifyResult?.passed
                   ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
@@ -222,7 +251,7 @@ export function SelfHealingModal({
           )}
 
           {problem && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 text-xs">
+            <div role="alert" className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 text-xs">
               <XCircle size={15} className="flex-shrink-0 text-rose-400" />
               <span>{problem}</span>
             </div>
@@ -247,7 +276,7 @@ export function SelfHealingModal({
                         : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
                     }`}
                   >
-                    {verifyResult.passed ? 'PASSED' : `FAILED (${verifyResult.exitCode})`}
+                    {verifyResult.passed ? 'PASSED' : verifyResult.stopped ? tr("ยังไม่เสร็จ") : `FAILED (${verifyResult.exitCode})`}
                   </span>
                 </div>
               </div>
@@ -337,13 +366,21 @@ export function SelfHealingModal({
 
         {/* Footer actions */}
         <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/10 bg-[#171d23]">
+          {isRunning && (
+            <button
+              onClick={() => running.current?.abort()}
+              className="order-first px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 hover:text-white hover:bg-white/5 transition-colors text-xs font-medium"
+            >
+              {tr("หยุด")}
+            </button>
+          )}
           <button
             onClick={handleRunVerify}
             disabled={isRunning}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 hover:text-white hover:bg-white/5 transition-colors disabled:opacity-50 text-xs font-medium"
           >
             <RefreshCw size={13} className={isRunning && currentStep === 'verifying' ? 'animate-spin' : ''} />
-            <span>{tr("รันตรวจสอบใหม่")}</span>
+            <span>{verifyResult ? tr("รันตรวจสอบใหม่") : tr("รันคำสั่งทดสอบ")}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -367,7 +404,7 @@ export function SelfHealingModal({
             </button>
             <button
               onClick={handleStartSelfHeal}
-              disabled={isRunning || !sessions.length || verifyResult?.passed}
+              disabled={isRunning || !sessions.length || !!verifyResult?.passed}
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isRunning && currentStep === 'healing' ? (

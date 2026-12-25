@@ -6,9 +6,17 @@ export interface ToolCall {
   arguments: Record<string, any>;
 }
 
+/** A picture sent with a message; `data` is base64. */
+export interface LLMImage {
+  /** For example image/png. */
+  type: string;
+  data: string;
+}
+
 export interface LLMMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  images?: LLMImage[];
   name?: string;
   toolCallId?: string;
   toolCalls?: ToolCall[];

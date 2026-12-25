@@ -42,9 +42,21 @@ try {
   await page.getByRole('button', { name: 'บันทึกทีม', exact: true }).click();
 
   const box = page.getByLabel('คำสั่ง', { exact: true });
+  // A slow send: what is typed meanwhile is the next message and must stay in the box.
+  let slow = true;
+  await page.route('**/api/conversations/*', async route => {
+    if (slow && route.request().method() === 'POST') await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.continue();
+  });
   await box.fill('FIRST_QUESTION'); await box.press('Enter');
+  await page.waitForTimeout(300);
+  await box.fill('SECOND_QUESTION');
   await page.waitForFunction(() => document.querySelectorAll('.conversation-run').length === 1);
-  await box.fill('SECOND_QUESTION'); await box.press('Enter');
+  await page.waitForTimeout(500);
+  assert.equal(await box.inputValue(), 'SECOND_QUESTION', 'text typed during a slow send is kept');
+  passed.push('text typed during a slow send is kept');
+  slow = false;
+  await box.press('Enter');
   const chip = page.locator('.queued-run');
   await chip.waitFor({ timeout: 5000 });
   assert.match(await chip.innerText(), /SECOND_QUESTION/);

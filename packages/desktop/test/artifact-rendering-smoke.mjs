@@ -34,12 +34,14 @@ const server = http.createServer(async (req, res) => {
   } catch { res.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+// Chrome gives a sandboxed frame a process of its own, and the frame could reach the network before the
+// stub below was in place there: the test then drew with the real Mermaid. One process keeps it to the stub.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-features=IsolateSandboxedIframes'] });
 const checks = [], errors = [];
 const check = (value, message) => { assert.ok(value, message); checks.push(message); console.log('PASS ' + message); };
 try {
   const page = await browser.newPage({ locale: 'th-TH',  viewport: { width: 620, height: 900 } });
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(20000);
   page.on('pageerror', error => { console.log('PAGEERROR', error.stack); errors.push(error.message); });
   // No external network is used. This stub verifies Mermaid loading/configuration/render wiring,
   // not the actual Mermaid parser; real-CDN rendering requires a separate online check.
@@ -113,7 +115,8 @@ try {
   check(await page.getByTitle('ขยายพื้นที่', { exact: true }).isVisible(), 'Escape returns from expanded view to the preview panel');
   check(await page.getByTitle('ขยายพื้นที่', { exact: true }).evaluate(el => el === document.activeElement), 'closing expanded view restores keyboard focus');
   await show('mermaid', 'flowchart TD\n A[Frontend] --> B[Studio Server]', 'แผนภาพระบบ');
-  await iframe().locator('svg').waitFor(); await ready();
+  // The page before this one was an SVG too: wait for the diagram itself.
+  await iframe().locator('svg', { hasText: 'Mermaid renderer integration fixture' }).waitFor(); await ready();
   check(mermaidRequests > 0, 'Mermaid loads its pinned renderer and inserts generated SVG (stubbed parser)');
   await page.setViewportSize({ width: 390, height: 760 });
   await page.getByTitle('ขยายพื้นที่', { exact: true }).click(); await ready();

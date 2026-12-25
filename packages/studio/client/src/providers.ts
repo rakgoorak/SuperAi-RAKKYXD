@@ -107,6 +107,8 @@ export function seatFor(cliId: string, name: string, defaults = loadDefaults()):
   const d = defaults[cliId] || { model: "", effort: "" };
   return { name, provider: isCloud(cliId) ? cliId : `cli:${cliId}`, model: d.model, effort: isCloud(cliId) ? '' : d.effort };
 }
+/** API providers that can chat now: they have a key. */
+export const readyApis = (keys: CloudKeyStatus[]) => keys.filter((key) => key.hasKey);
 /** First installed headless CLI, preferring the order the user is most likely to want. */
 export function firstReady(clis: Cli[], skip: string[] = []) {
   const ready = HEADLESS.filter((id) => clis.some((c) => c.id === id && c.available));

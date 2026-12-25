@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitEnv, gitProgram } from './SafeGit.js';
 
 /**
  * Checkpoints: before a chat turn, the project's files are saved as a git commit that no branch
@@ -16,20 +16,15 @@ export interface Checkpoint { commit: string; root: string }
 export interface CheckpointFile { path: string; status: 'changed' | 'deleted' | 'created' }
 
 let cachedGit: string | undefined;
-const gitBin = () => {
-  if (cachedGit) return cachedGit;
-  const found = findExecutable('git');
-  if (found) cachedGit = found;
-  return found || 'git';
-};
+const gitBin = () => cachedGit ||= gitProgram();
 
 const run = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
-  execFileSync(gitBin(), ['--no-pager', ...args], { cwd, env: { ...process.env, ...cliEnv(), ...env }, encoding: 'utf8', timeout: 8000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync(gitBin(), ['--no-pager', ...args], { cwd, env: { ...gitEnv(), ...env }, encoding: 'utf8', timeout: 8000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 const runAsync = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}, signal?: AbortSignal): Promise<string> =>
   new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason || new Error('aborted'));
-    execFile(gitBin(), ['--no-pager', ...args], { cwd, env: { ...process.env, ...cliEnv(), ...env }, encoding: 'utf8', timeout: 8000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}) }, (err, stdout) => {
+    execFile(gitBin(), ['--no-pager', ...args], { cwd, env: { ...gitEnv(), ...env }, encoding: 'utf8', timeout: 8000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}) }, (err, stdout) => {
       if (err) reject(err);
       else resolve((stdout || '').trim());
     });
@@ -37,7 +32,7 @@ const runAsync = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}, sign
 
 const runAsyncBuffer = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Buffer> =>
   new Promise((resolve, reject) => {
-    execFile(gitBin(), ['--no-pager', ...args], { cwd, env: { ...process.env, ...cliEnv(), ...env }, encoding: 'buffer', timeout: 8000, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
+    execFile(gitBin(), ['--no-pager', ...args], { cwd, env: { ...gitEnv(), ...env }, encoding: 'buffer', timeout: 60_000, maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
       if (err) reject(err);
       else resolve(Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout || ''));
     });
@@ -120,13 +115,6 @@ function parseDiffTree(out: string): CheckpointFile[] {
 }
 
 /** What rewinding to `checkpoint` would do to the files that are there now. */
-export function checkpointChanges(checkpoint: Checkpoint): CheckpointFile[] {
-  const { tree } = snapshotTree(checkpoint.root);
-  const out = run(checkpoint.root, ['diff-tree', '-r', '-z', '--no-renames', '--name-status', `${checkpoint.commit}^{tree}`, tree]);
-  return parseDiffTree(out);
-}
-
-/** Async version of checkpointChanges. */
 export async function checkpointChangesAsync(checkpoint: Checkpoint): Promise<CheckpointFile[]> {
   const { tree } = await snapshotTreeAsync(checkpoint.root);
   const out = await runAsync(checkpoint.root, ['diff-tree', '-r', '-z', '--no-renames', '--name-status', `${checkpoint.commit}^{tree}`, tree]);
@@ -134,28 +122,30 @@ export async function checkpointChangesAsync(checkpoint: Checkpoint): Promise<Ch
 }
 
 /**
+ * A saved file as it was on disk. What git stores can differ from that: Git LFS and git-crypt keep
+ * something else than the file itself, and with `core.autocrlf` (usual on Windows) an unchanged
+ * file is stored with other line endings.
+ */
+async function savedBytes(checkpoint: Checkpoint, file: string): Promise<Buffer> {
+  const { root, commit } = checkpoint, saved = `${commit}:${file}`;
+  const attribute = await runAsync(root, ['check-attr', 'filter', '--', file]);
+  if (attribute && !/: filter: (unspecified|unset)$/.test(attribute)) return runAsyncBuffer(root, ['-c', 'core.autocrlf=false', 'cat-file', '--filters', saved]);
+  const stored = await runAsyncBuffer(root, ['cat-file', 'blob', saved]);
+  if (!stored.includes('\n') || stored.includes('\r\n')) return stored;
+  const checkedOut = await runAsyncBuffer(root, ['cat-file', '--filters', saved]).catch(() => stored);
+  if (checkedOut.equals(stored)) return stored;
+  // The index still knows how long the file on disk was, unless the AI committed it since.
+  const [id, entry] = await Promise.all([runAsync(root, ['rev-parse', saved]), runAsync(root, ['ls-files', '--stage', '--debug', '--', file]).catch(() => '')]);
+  const size = entry.includes(id) ? Number(/\bsize: (\d+)/.exec(entry)?.[1]) : 0;
+  if (size) return size === checkedOut.length ? checkedOut : stored;
+  const now = await fsp.readFile(path.join(root, file)).catch(() => undefined);
+  return now?.includes('\r\n') ? checkedOut : stored;
+}
+
+/**
  * Makes the files match `checkpoint`. A checkpoint of the current state is saved first, so the
  * rewind itself can be undone (returned as `undo`).
  */
-export function restoreCheckpoint(checkpoint: Checkpoint): { files: CheckpointFile[]; undo?: Checkpoint } {
-  const files = checkpointChanges(checkpoint);
-  if (!files.length) return { files };
-  const undo = createCheckpoint(checkpoint.root, 'SuperAi checkpoint (before rewind)');
-  for (const file of files) {
-    const target = path.resolve(checkpoint.root, file.path);
-    const inside = path.relative(checkpoint.root, target);
-    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) continue;
-    if (file.status === 'created') { fs.rmSync(target, { force: true }); continue; }
-    // Written straight from the saved bytes (git restore would apply this machine's line endings).
-    const bytes = execFileSync(gitBin(), ['cat-file', 'blob', `${checkpoint.commit}:${file.path}`],
-      { cwd: checkpoint.root, env: { ...process.env, ...cliEnv() }, timeout: 8000, maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, bytes);
-  }
-  return { files, undo };
-}
-
-/** Async version of restoreCheckpoint. */
 export async function restoreCheckpointAsync(checkpoint: Checkpoint): Promise<{ files: CheckpointFile[]; undo?: Checkpoint }> {
   const files = await checkpointChangesAsync(checkpoint);
   if (!files.length) return { files };
@@ -165,7 +155,7 @@ export async function restoreCheckpointAsync(checkpoint: Checkpoint): Promise<{ 
     const inside = path.relative(checkpoint.root, target);
     if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) continue;
     if (file.status === 'created') { await fsp.rm(target, { force: true }); continue; }
-    const bytes = await runAsyncBuffer(checkpoint.root, ['cat-file', 'blob', `${checkpoint.commit}:${file.path}`]);
+    const bytes = await savedBytes(checkpoint, file.path);
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.writeFile(target, bytes);
   }

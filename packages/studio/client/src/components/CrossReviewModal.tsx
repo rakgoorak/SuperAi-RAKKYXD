@@ -20,6 +20,8 @@ import {
   type CrossReviewResult,
   type Session,
 } from '../api';
+import { chatPrefs } from '../chatControls';
+import { useModalFocus } from '../modalFocus';
 import { tr } from '../i18n';
 
 export function CrossReviewModal({
@@ -43,6 +45,7 @@ export function CrossReviewModal({
   const [applySuccess, setApplySuccess] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
+  const panel = useModalFocus<HTMLDivElement>(onClose);
   const activeSession = sessions.find((s) => s.id === selectedSessionId) || sessions[0];
   const authorProvider = activeSession?.agentType || 'claude-code';
 
@@ -75,10 +78,15 @@ export function CrossReviewModal({
 
   const handleApplyFixes = async () => {
     if (!reviewResult || !selectedSessionId) return;
+    const { model, effort, permission } = chatPrefs(selectedSessionId);
+    if (permission === 'read') {
+      setProblem(tr("แชตนี้ตั้งสิทธิ์เป็นอ่านอย่างเดียว AI จึงแก้ไฟล์ไม่ได้ เปลี่ยนสิทธิ์ของแชตก่อน หรือเลือกแชตอื่น"));
+      return;
+    }
     setIsApplying(true);
     setProblem('');
     try {
-      await applyCrossReviewFixes(workspaceId, selectedSessionId, reviewResult);
+      await applyCrossReviewFixes(workspaceId, selectedSessionId, reviewResult, { model, effort, permission });
       setApplySuccess(true);
       onApplied?.();
       setTimeout(() => {
@@ -102,7 +110,7 @@ export function CrossReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="flex flex-col w-full max-w-3xl max-h-[85vh] bg-[#14191e] border border-white/10 rounded-xl shadow-2xl overflow-hidden text-slate-200 text-sm">
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cross-review-title" className="flex flex-col w-full max-w-3xl max-h-[85vh] bg-[#14191e] border border-white/10 rounded-xl shadow-2xl overflow-hidden text-slate-200 text-sm">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-[#171d23]">
           <div className="flex items-center gap-2.5">
@@ -110,7 +118,7 @@ export function CrossReviewModal({
               <Scale size={18} />
             </div>
             <div>
-              <h3 className="font-semibold text-slate-100 text-base flex items-center gap-2">
+              <h3 id="cross-review-title" className="font-semibold text-slate-100 text-base flex items-center gap-2">
                 AI Cross-Examination
                 <span className="text-[10px] font-medium tracking-wide uppercase px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
                   Adversarial Review
@@ -123,6 +131,8 @@ export function CrossReviewModal({
           </div>
           <button
             onClick={onClose}
+            aria-label={tr("ปิดหน้าต่าง")}
+            title={tr("ปิดหน้าต่าง")}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-colors"
           >
             <X size={18} />
@@ -134,10 +144,11 @@ export function CrossReviewModal({
           {/* Controls Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-lg bg-white/[0.02] border border-white/5">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label htmlFor="cross-review-author" className="block text-xs font-medium text-slate-400 mb-1.5">
                 {tr("เซสชันที่เป็นผู้เขียนโค้ด (Author):")}
               </label>
               <select
+                id="cross-review-author"
                 value={selectedSessionId}
                 onChange={(e) => setSelectedSessionId(e.target.value)}
                 disabled={isLoading || isApplying}
@@ -152,10 +163,11 @@ export function CrossReviewModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+              <label htmlFor="cross-review-reviewer" className="block text-xs font-medium text-slate-400 mb-1.5">
                 {tr("AI ผู้ตรวจทานอิสระ (Reviewer):")}
               </label>
               <select
+                id="cross-review-reviewer"
                 value={reviewerChoice}
                 onChange={(e) => setReviewerChoice(e.target.value)}
                 disabled={isLoading || isApplying}
