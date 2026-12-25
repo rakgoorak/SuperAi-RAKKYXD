@@ -19,8 +19,10 @@ export function sessionService(value: string): SessionService {
 }
 
 export const API_SERVICES = ['openrouter', 'deepseek', 'groq'] as const;
+/** Ids the studio gives to endpoints the user adds in Settings > API Key. */
+export const isCustomApiService = (value: string) => /^custom-[a-f0-9]{12}$/.test(value);
 export function apiService(value: string): string {
-  if (!(API_SERVICES as readonly string[]).includes(value)) throw new Error('Unsupported API service');
+  if (!(API_SERVICES as readonly string[]).includes(value) && !isCustomApiService(value)) throw new Error('Unsupported API service');
   return value;
 }
 
@@ -128,7 +130,7 @@ export class CredentialStore {
     return this.read()[`${kind}:${provider}`];
   }
 
-  /** API keys the user pasted in Settings (OpenRouter, DeepSeek, Groq). */
+  /** API keys the user pasted in Settings (OpenRouter, DeepSeek, Groq and custom providers). */
   saveApi(provider: string, key: string): void {
     apiService(provider);
     if (!key || key.length > 500 || /\s/.test(key)) throw new Error('Invalid API key');

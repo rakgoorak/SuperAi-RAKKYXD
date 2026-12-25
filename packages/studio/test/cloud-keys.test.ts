@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { CredentialStore } from '@superai-rakkyxd/core';
 import { CloudKeys } from '../server/CloudKeys.js';
 import { customProviders } from '../server/CustomProviders.js';
 
@@ -23,6 +27,24 @@ test('separate custom providers retain independent encrypted-store keys and manu
     if (customProviders.get(first.id)) f.keys.removeCustom(first.id);
     f.keys.removeCustom(second.id);
   }
+});
+
+test('a custom provider key is saved, read and removed by the real key store', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-key-store-'));
+  // Stands in for the operating system's encryption; the store around it is the one the app uses.
+  const encryption = { isEncryptionAvailable: () => true,
+    encryptString: (value: string) => Buffer.from(value).map(byte => byte ^ 0x5a) as Buffer,
+    decryptString: (value: Buffer) => Buffer.from(value.map(byte => byte ^ 0x5a)).toString() };
+  const keys = new CloudKeys(() => new CredentialStore(dir, encryption), async () => { throw new Error('offline'); });
+  try {
+    const added = await keys.addCustom({ name: 'Local model', baseURL: 'https://local.example/v1', models: ['local-model'], key: 'local-test-key-1234' });
+    assert.deepEqual([added.hasKey, added.source, added.hint], [true, 'settings', '…1234']);
+    assert.equal(keys.key(added.id), 'local-test-key-1234');
+    assert.equal((await keys.save(added.id, 'local-test-key-5678')).hint, '…5678');
+    keys.removeCustom(added.id);
+    assert.equal(customProviders.get(added.id), undefined);
+    assert.equal(new CredentialStore(dir, encryption).get('api', added.id), undefined);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 function fixture(routes: Record<string, { status?: number; body?: unknown }>) {
