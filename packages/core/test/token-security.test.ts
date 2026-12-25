@@ -433,6 +433,11 @@ test('API keys are saved encrypted, limited to known providers, and can be remov
   assert.equal(store.get('api', 'openrouter'), 'sk-or-secret-123');
   assert.ok(!fs.readFileSync(path.join(dir, 'credentials.enc'), 'utf8').includes('"api:openrouter":"sk-or-secret-123"'), 'the file is not plain JSON');
   assert.throws(() => store.saveApi('elsewhere', 'x'), /Unsupported/);
+  store.saveApi('custom-0123456789ab', 'local-secret-123');
+  assert.equal(store.get('api', 'custom-0123456789ab'), 'local-secret-123', 'an endpoint the user added');
+  store.forgetApi('custom-0123456789ab');
+  assert.equal(store.get('api', 'custom-0123456789ab'), undefined);
+  assert.throws(() => store.saveApi('custom-../../x', 'x'), /Unsupported/);
   assert.throws(() => store.saveApi('groq', 'two words'), /Invalid/);
   store.forgetApi('openrouter');
   assert.equal(store.get('api', 'openrouter'), undefined);

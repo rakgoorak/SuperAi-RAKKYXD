@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { isCustomApiService } from '@superai-rakkyxd/core';
 import { tr } from './i18n.js';
 
 export interface CustomProvider { id: string; name: string; baseURL: string; models: string[] }
@@ -11,7 +12,7 @@ export class CustomProviders {
     this.file = file;
     try {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.entries = Array.isArray(saved) ? saved.filter(item => /^custom-[a-f0-9]{12}$/.test(item?.id)).map(item => this.validate(item, item.id)) : [];
+      this.entries = Array.isArray(saved) ? saved.filter(item => isCustom(item?.id)).map(item => this.validate(item, item.id)) : [];
     } catch { this.entries = []; }
   }
   private validate(value: any, id: string): CustomProvider {
@@ -45,5 +46,6 @@ export class CustomProviders {
   }
   remove(id: string) { this.save(this.entries.filter(item => item.id !== id)); }
 }
+/** The same rule the encrypted key store uses, so an id made here can always be saved there. */
+export const isCustom = isCustomApiService;
 export const customProviders = new CustomProviders();
-export const isCustom = (id: string) => /^custom-[a-f0-9]{12}$/.test(id);
