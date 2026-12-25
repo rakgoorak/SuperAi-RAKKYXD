@@ -54,6 +54,7 @@
     "test:provider-conversation": "node packages/desktop/test/provider-conversation-smoke.mjs",
     "package:msix": "node scripts/package-msix.mjs",
     "test:msix": "node --test scripts/package-msix.test.mjs scripts/sign-windows.test.mjs",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "test:usage-consent": "node packages/desktop/test/usage-consent-smoke.mjs",
     "test:checkpoints": "node packages/desktop/test/checkpoint-ui-smoke.mjs",
     "test:hunk-review": "node packages/desktop/test/hunk-review-smoke.mjs",
