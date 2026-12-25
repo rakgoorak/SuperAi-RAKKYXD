@@ -6,6 +6,11 @@ All notable changes to SuperAi & RAKKYXD are documented here. The format follows
 
 Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/RELEASE.md).
 
+## [Unreleased]
+
+### Fixed
+- A UI update between releases goes out only while the server, the desktop code and the dependencies are the ones of that release. Installed apps keep those, so a new screen could end up on an older server (`.github/workflows/client-ota.yml`, `scripts/client-ota-check.mjs`).
+
 ## [1.3.7] - 2026-12-25
 
 ### Added

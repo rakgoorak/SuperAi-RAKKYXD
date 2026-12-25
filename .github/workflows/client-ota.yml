@@ -9,17 +9,63 @@ on:
   workflow_dispatch:
     inputs:
       target_tag:
-        description: 'Release tag to attach client bundle to (defaults to latest)'
+        description: 'Release tag to attach client bundle to (defaults to latest). Must be the version of the branch this runs on'
         required: false
         default: 'latest'
+      ignore_server_changes:
+        description: 'Publish even if the server, desktop app or dependencies changed since that release. Installed apps keep their older server: check first that this UI works with it'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: client-ota-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PUBLIC_REPO: rakgoorak/SuperAi-RAKKYXD-releases
+
 jobs:
+  # Installed apps load the bundle by themselves but keep the server and desktop code of their release.
+  check:
+    name: Check that installed apps can use this UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Checkout Repository with its release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Compare this commit with the release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REQUESTED_TAG: ${{ inputs.target_tag || 'latest' }}
+          IGNORE_SERVER_CHANGES: ${{ inputs.ignore_server_changes }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN secret is not configured; skipping upload."
+            exit 0
+          fi
+          TARGET_TAG="$REQUESTED_TAG"
+          if [ "$TARGET_TAG" = "latest" ]; then
+            TARGET_TAG=$(gh release view --repo "$PUBLIC_REPO" --json tagName --jq .tagName)
+          fi
+          node scripts/client-ota-check.mjs "$TARGET_TAG"
+
   ota:
     name: Package and Publish Client Web Bundle
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -57,22 +103,8 @@ jobs:
       - name: Publish to Public Releases Repository
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          PUBLIC_REPO: rakgoorak/SuperAi-RAKKYXD-releases
-          REQUESTED_TAG: ${{ inputs.target_tag || 'latest' }}
+          TARGET_TAG: ${{ needs.check.outputs.tag }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::RELEASES_TOKEN secret is not configured; skipping upload."
-            exit 0
-          fi
-          TARGET_TAG="$REQUESTED_TAG"
-          if [ "$TARGET_TAG" = "latest" ]; then
-            TARGET_TAG=$(gh release view --repo "$PUBLIC_REPO" --json tagName --jq .tagName)
-            APP_TAG="v$(node -p "require('./package.json').version")"
-            if [ "$TARGET_TAG" != "$APP_TAG" ]; then
-              echo "::notice::Skipping OTA because the published desktop release is $TARGET_TAG and this bundle targets $APP_TAG."
-              exit 0
-            fi
-          fi
           echo "Uploading dynamic client assets to $PUBLIC_REPO at tag $TARGET_TAG..."
           gh release upload "$TARGET_TAG" superai-ui.zip superai-ui.zip.sha256 --repo "$PUBLIC_REPO" --clobber
           echo "Successfully published dynamic client assets."
