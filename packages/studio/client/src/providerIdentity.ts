@@ -14,6 +14,6 @@ const IDENTITIES: Record<string, () => ProviderIdentity> = {
 
 export function providerIdentity(id: string) {
   const key = id.replace(/^cli:/, '');
-  if (isCloud(key)) return { label: PROVIDER_LABEL[key] || key, short: PROVIDER_LABEL[key] || 'API', connection: tr("เชื่อมด้วย API Key ที่บันทึกใน SuperAi"), attachments: tr("ใช้เครื่องมืออ่านไฟล์ข้อความในโปรเจกต์ได้ ยังไม่รองรับรูป/PDF แนบในห้อง API") };
+  if (isCloud(key)) return { label: PROVIDER_LABEL[key] || key, short: PROVIDER_LABEL[key] || 'API', connection: tr("เชื่อมด้วย API Key ที่บันทึกใน SuperAi"), attachments: tr("แนบรูปได้ถ้าโมเดลอ่านรูปได้ ส่วน PDF ส่งเป็นข้อความในไฟล์") };
   return IDENTITIES[key]?.() || { label: key, short: key, connection: tr`เชื่อมผ่าน ${id.startsWith('cli:') ? 'CLI' : 'Ollama'}`, attachments: tr("ความสามารถขึ้นอยู่กับรุ่นที่เลือก") };
 }

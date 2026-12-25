@@ -8,6 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { LLMProvider, LLMMessage, LLMResponse } from "@superai-rakkyxd/core";
 import { cliLaunch, cliEnv } from "./CliCatalog.js";
+import { isCloud } from "./CloudKeys.js";
 import { modelEffortArgs } from "./Providers.js";
 import { cliAuth, isAuthFailure } from "./CliAuth.js";
 import { createCliRunStream, type TokenUsage } from './CliRunStream.js';
@@ -115,8 +116,9 @@ export function cliFailure(provider: string, model: string, errors: string, outp
 export function attachmentProblem(provider: string, attachments: string[]): string {
   if (!attachments.length) return "";
   const id = provider.replace(/^cli:/, "");
+  if (isCloud(provider)) return ""; // sent as pictures and text, see ApiAttachments
   if (!provider.startsWith("cli:"))
-    return tr("รุ่น Ollama บนเครื่องและ API นอกอ่านรูปหรือ PDF ที่แนบไม่ได้ กรุณาเลือก Claude Code, Codex หรือ OpenCode ในการตั้งค่า หรือส่งไฟล์ในโหมดโค้ด");
+    return tr("รุ่น Ollama บนเครื่องอ่านรูปหรือ PDF ที่แนบไม่ได้ กรุณาเลือก Claude, ChatGPT, OpenCode หรือผู้ให้บริการ API ในการตั้งค่า");
   if (!["claude-code", "codex", "opencode", "antigravity"].includes(id))
     return tr("CLI นี้รับไฟล์แนบในโหมดสนทนาไม่ได้ กรุณาใช้โหมดโค้ดแล้วแนบไฟล์ใน session");
   if (id === "codex" && attachments.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file)))

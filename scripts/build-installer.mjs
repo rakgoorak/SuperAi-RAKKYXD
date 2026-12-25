@@ -7,6 +7,7 @@ import { existsSync, createReadStream } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { signWindows } from './sign-windows.mjs';
 
 const manifest = JSON.parse(await fs.readFile('output/release-manifest.json', 'utf8'));
 await fs.mkdir('release-assets', { recursive: true });
@@ -39,23 +40,7 @@ if (process.platform === 'win32') {
     `/DICON=${path.resolve('packages/desktop/assets/icon.ico')}`,
     path.resolve('installer/windows/installer.nsi'),
   ], { stdio: 'inherit' });
-  const winCert = process.env.WIN_CERT_FILE || process.env.CSC_LINK;
-  const winPass = process.env.WIN_CERT_PASSWORD || process.env.CSC_KEY_PASSWORD;
-  const signtool = process.env.SIGNTOOL_PATH || 'signtool.exe';
-  if (winCert) {
-    console.log(`Signing setup installer ${output} with signtool...`);
-    const args = ['sign', '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/f', winCert];
-    if (winPass) args.push('/p', winPass);
-    args.push(output);
-    try {
-      execFileSync(signtool, args, { stdio: 'inherit' });
-      console.log('Signed setup installer successfully.');
-    } catch (e) {
-      console.warn(`signtool signing setup failed: ${e.message}`);
-    }
-  } else {
-    console.log('[Security Notice] SuperAi-RAKKYXD-Setup.exe is unsigned. Set WIN_CERT_FILE and WIN_CERT_PASSWORD to sign.');
-  }
+  signWindows(output);
 } else if (process.platform === 'darwin') {
   output = path.resolve('release-assets', `SuperAi-RAKKYXD-macos-${manifest.arch}.dmg`);
   const app = (await fs.readdir(manifest.directory)).find((name) => name.endsWith('.app'));

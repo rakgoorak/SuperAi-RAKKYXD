@@ -21,6 +21,7 @@ const endpoint = http.createServer(async (req, res) => {
   const refuse = (status, message) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message } })); };
   if (asked.model === 'missing-model') return refuse(404, 'model missing-model does not exist');
   if (asked.model === 'second-model' && asked.tools) return refuse(400, 'this model does not support tools');
+  if (asked.model === 'second-model' && asked.messages.some(message => Array.isArray(message.content))) return refuse(404, 'No endpoints found that support image input');
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
   res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'เชื่อมต่อ API ในห้องคุยสำเร็จ' } }] }) + '\n\ndata: [DONE]\n\n');
 });
@@ -100,10 +101,33 @@ try {
   await page.getByText('เชื่อมต่อ API ในห้องคุยสำเร็จ', { exact: true }).waitFor();
   assert.equal(requests[0].model, 'demo-model');
   await page.screenshot({ path: path.join(output, 'api-chat.png') });
+  // A picture and a PDF go along with the message: the picture as it is, the PDF as its words (Thai too).
+  const paper = await browser.newPage();
+  await paper.setContent('<meta charset="utf-8"><h1>รายการของร้านกาแฟ</h1><p>Total 1250 baht</p>');
+  const pdf = await paper.pdf(), picture = await paper.screenshot(); await paper.close();
+  await page.getByLabel('เลือกไฟล์แนบ', { exact: true }).setInputFiles([{ name: 'menu.png', mimeType: 'image/png', buffer: picture }, { name: 'bill.pdf', mimeType: 'application/pdf', buffer: pdf }]);
+  await page.locator('.attachment-card').nth(1).waitFor();
+  const answered = () => page.getByText('เชื่อมต่อ API ในห้องคุยสำเร็จ', { exact: true });
+  await composer.fill('ดูไฟล์นี้'); await composer.press('Enter');
+  await answered().nth(1).waitFor();
+  const [words, image] = requests.at(-1).messages.at(-1).content;
+  assert.match(words.text, /รายการของร้านกาแฟ[^]*Total 1250 baht/);
+  assert.equal(image.image_url.url, `data:image/png;base64,${picture.toString('base64')}`);
+  await page.locator('.message-image-thumb').waitFor();
+  assert.equal(await page.locator('.attachment-card').count(), 0, 'the composer is empty again');
+  await page.screenshot({ path: path.join(output, 'api-chat-files.png') });
+  // The same chat with a model that sees no pictures goes on without the earlier one, and says so.
+  const model = page.getByRole('combobox', { name: /^Model ในแชท/ });
+  await model.fill('second-model'); await model.press('Tab');
+  await composer.fill('ถามต่อ'); await composer.press('Enter');
+  await answered().nth(2).waitFor();
+  await page.getByText('รุ่นนี้อ่านรูปไม่ได้', { exact: false }).waitFor();
+  await page.screenshot({ path: path.join(output, 'api-chat-no-pictures.png') });
   await page.reload({ waitUntil: 'networkidle' });
-  await page.getByText('เชื่อมต่อ API ในห้องคุยสำเร็จ', { exact: true }).waitFor();
+  await answered().nth(2).waitFor();
+  await page.locator('.message-image-thumb').waitFor();
   assert.equal(errors.length, 0, errors.join('\n'));
-  console.log(JSON.stringify({ passed: true, checks: ['custom form', 'chosen in the composer', 'model without tools', 'provider error shown', 'history', 'API session creation', 'model forwarding', 'streamed answer', 'no raw CLI toggle', 'history after reload', 'no renderer errors'], screenshots: output }));
+  console.log(JSON.stringify({ passed: true, checks: ['custom form', 'chosen in the composer', 'model without tools', 'provider error shown', 'history', 'API session creation', 'model forwarding', 'streamed answer', 'picture and PDF', 'older picture with a model that sees none', 'no raw CLI toggle', 'history after reload', 'no renderer errors'], screenshots: output }));
 } finally {
   await browser?.close(); await server.stop();
   await new Promise(resolve => endpoint.close(resolve)); cloudKeys.store = originalStore;

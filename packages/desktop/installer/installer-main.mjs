@@ -62,12 +62,16 @@ const version = (() => {
 })();
 
 async function existingInstall() {
+  // `reg query` answers in the computer's old code page, where a Thai folder name becomes "????"; an export is Unicode.
+  const file = path.join(os.tmpdir(), `superai-install-${process.pid}.reg`);
   try {
-    const { stdout } = await run(REG, ["query", REGKEY, "/v", "InstallLocation"], { windowsHide: true });
-    const dir = /InstallLocation\s+REG_SZ\s+(.+)/.exec(stdout)?.[1]?.trim();
+    await run(REG, ["export", REGKEY, file, "/y"], { windowsHide: true });
+    const dir = /^"InstallLocation"="(.*)"\r?$/m.exec(await fsp.readFile(file, "utf16le"))?.[1].replace(/\\(.)/g, "$1");
     return dir && fs.existsSync(path.join(dir, EXE)) ? dir : "";
   } catch {
     return "";
+  } finally {
+    await fsp.rm(file, { force: true }).catch(() => {});
   }
 }
 

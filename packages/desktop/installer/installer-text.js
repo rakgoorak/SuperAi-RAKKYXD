@@ -3,7 +3,7 @@ window.INSTALLER_TEXT = {
   en: {
     title: "Install SuperAi & RAKKYXD", minimize: "Minimize", close: "Close the installer", language: "Language",
     welcome: "All your AI assistants<br />in one window", welcomeUpdate: "Install over<br />the current version",
-    lead: "Claude, ChatGPT, Antigravity, OpenCode and Freebuff work together in Agent, Code and Chat modes.",
+    lead: "Chat with one, ask several at once, or let them work as a team. Your own API keys work too.",
     installTo: "Install to", change: "Change", desktop: "Create a desktop shortcut", launch: "Open the app when installation finishes",
     usage: "Send an anonymous user count",
     privacyNote: "Only a random ID, the version and the operating system are sent. No messages, files or accounts. You can turn it off later in Settings ·",
@@ -17,7 +17,7 @@ window.INSTALLER_TEXT = {
   th: {
     title: "ติดตั้ง SuperAi & RAKKYXD", minimize: "ย่อหน้าต่าง", close: "ปิดตัวติดตั้ง", language: "ภาษา",
     welcome: "AI ทุกตัวของคุณ<br />ในหน้าต่างเดียว", welcomeUpdate: "ติดตั้งทับ<br />เวอร์ชันเดิม",
-    lead: "Claude, ChatGPT, Antigravity, OpenCode และ Freebuff ทำงานร่วมกันในโหมด Agent, Code และ Chat",
+    lead: "คุยทีละตัว ถามหลายตัวพร้อมกัน หรือให้ทำงานเป็นทีม ใช้ API Key ของคุณเองได้ด้วย",
     installTo: "ติดตั้งที่", change: "เปลี่ยน", desktop: "สร้างทางลัดบนเดสก์ท็อป", launch: "เปิดโปรแกรมเมื่อติดตั้งเสร็จ",
     usage: "ส่งการนับผู้ใช้แบบไม่ระบุตัวตน",
     privacyNote: "ส่งเพียงรหัสสุ่ม เวอร์ชัน และระบบปฏิบัติการ ไม่มีข้อความ ไฟล์ หรือบัญชี ปิดภายหลังได้ในการตั้งค่า ·",

@@ -864,8 +864,6 @@ export function App() {
       if (!draft.trim() && !attachments.items.length) return;
       if (mode === "code" && target === "active" && !composerTarget) {
         if (!quickProvider) throw new Error(tr("ยังไม่มี AI พร้อมใช้ เปิดเริ่มต้นใช้งานเพื่อติดตั้งและเชื่อมบัญชีก่อน"));
-        // Said before a room is made, so no empty room is left behind.
-        if (isApiProvider(quickProvider) && attachments.items.length) throw new Error(tr`${providerIdentity(quickProvider).label} เชื่อมด้วย API จึงยังไม่รองรับไฟล์แนบ เอาไฟล์ออก หรือเลือก AI ตัวอื่น`);
         const ws = workspace || await post<Workspace>("/api/workspaces/quick-chat");
         if (!workspace) {
           starterDraftScopes.current.set(ws.id, draftScope);

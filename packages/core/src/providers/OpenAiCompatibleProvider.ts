@@ -204,7 +204,10 @@ export class OpenAiCompatibleProvider extends BaseProvider {
       model: this.model,
       messages: messages.map((m) => ({
         role: m.role,
-        content: m.content,
+        // Plain text stays a string: servers without pictures know no other form.
+        content: m.images?.length
+          ? [{ type: 'text', text: m.content }, ...m.images.map((image) => ({ type: 'image_url', image_url: { url: `data:${image.type};base64,${image.data}` } }))]
+          : m.content,
         tool_call_id: m.toolCallId,
         tool_calls: m.toolCalls?.map((tc) => ({
           id: tc.id,

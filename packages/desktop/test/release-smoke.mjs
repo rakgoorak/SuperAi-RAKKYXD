@@ -40,6 +40,28 @@ try {
   steps.step('send command to PTY');
   const result = await request(`/api/terminals/${terminal.id}/input`, {input:'echo RELEASE_PTY_OK\r'}); assert.equal(result.success,true);
   await eventually(async()=> (await request('/api/terminals')).find(s=>s.id===terminal.id)?.bufferedOutput.includes('RELEASE_PTY_OK')); passed.push('PTY command/output');
+  // A key saved with Windows' own encryption, a request to an API, and the PDF reader, as they are in the packaged app.
+  if (process.platform === 'win32') {
+    steps.step('API chat with a PDF');
+    const asked = [];
+    const api = http.createServer(async (req, res) => { let body = ''; for await (const chunk of req) body += chunk; asked.push({ key: req.headers.authorization, body: JSON.parse(body) });
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'RELEASE_API_OK' } }] }) + '\n\ndata: [DONE]\n\n'); });
+    await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+    try {
+      const custom = await request('/api/custom-providers', { name: 'Release API', baseURL: `http://127.0.0.1:${api.address().port}/v1`, key: 'release-test-key', models: ['release-model'] });
+      const room = await request('/api/terminals/spawn', { wsId: ws.id, agentType: custom.id, model: 'release-model' });
+      const line = 'BT /F1 18 Tf 72 700 Td (RELEASE_PDF_OK) Tj ET';
+      const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 1 /Kids [5 0 R] >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Length ${line.length} >>\nstream\n${line}\nendstream`, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>'];
+      const pdf = `%PDF-1.4\n${objects.map((object, i) => `${i + 1} 0 obj\n${object}\nendobj\n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF`;
+      const saved = await withTimeout(page.evaluate(({ id, text }) => fetch(`/api/workspaces/${id}/attachments`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: text }).then(r => r.json()), { id: ws.id, text: pdf }), 20000, 'attach');
+      await request(`/api/terminals/${room.id}/chat`, { text: 'read it', permission: 'read', attachments: [saved.path] });
+      await eventually(async () => (await request(`/api/terminals/${room.id}/chat`)).items.some(item => item.kind === 'assistant' && item.text === 'RELEASE_API_OK'));
+      assert.equal(asked[0].key, 'Bearer release-test-key');
+      assert.match(asked[0].body.messages.at(-1).content, /RELEASE_PDF_OK/);
+      await request(`/api/terminals/${room.id}/kill`, {});
+      passed.push('API chat, encrypted key and PDF');
+    } finally { await new Promise(resolve => { api.close(resolve); api.closeAllConnections(); }); }
+  }
   steps.step('open preview');
   // Preview starts closed; open the dock from the toolbar first.
   if (!await page.getByRole('textbox',{name:'URL เว็บไซต์',exact:true}).isVisible()) await page.getByRole('button',{name:'Preview',exact:true}).click();

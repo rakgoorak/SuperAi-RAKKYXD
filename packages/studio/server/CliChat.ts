@@ -1529,20 +1529,20 @@ ${reply}` } } });
     const chat = this.chat(id), text = request.text.trim();
     if (!text || text.length > MAX_PROMPT) throw new Error(tr("กรุณาระบุข้อความไม่เกิน 20,000 ตัวอักษร"));
     if (!supportsChatPermission(request.agent, request.permission || 'read')) throw new Error(tr("API รองรับสิทธิ์ read, edit และ auto"));
-    if (request.attachments?.length) throw new Error(tr("ห้อง API ยังไม่รองรับรูป/PDF แนบ ให้ระบุชื่อไฟล์ข้อความในโปรเจกต์เพื่อให้เครื่องมืออ่าน"));
+    const files = request.attachments || [], names = files.length ? { attachments: files.map(file => path.basename(file)) } : {};
     // Resolve credentials before accepting the turn; no provider secret enters history.
     const controller = new AbortController();
     const provider = this.options.apiProvider ? this.options.apiProvider(request.agent, request.model, controller.signal) : cloudKeys.create(request.agent, request.model, controller.signal);
     if (chat.running) {
       if (!options.queue && !options.interrupt) throw new Error(tr("ยังตอบข้อความก่อนหน้าอยู่"));
-      const queued = { id: randomUUID(), text: request.draftText?.trim() || text, request };
+      const queued = { id: randomUUID(), text: request.draftText?.trim() || text, ...names, request };
       if (options.interrupt && chat.apiAbort) {
         chat.queue.unshift(queued); this.emitQueue(chat); this.cancel(id); chat.interrupting = true; return 'interrupted';
       }
       chat.queue.push(queued); this.emitQueue(chat); return 'queued';
     }
     const prefix = `t${++chat.turns}`;
-    this.put(id, chat, { id: `${prefix}-user`, kind: 'user', text, request: { text, model: request.model, permission: request.permission, responseStyle: request.responseStyle } });
+    this.put(id, chat, { id: `${prefix}-user`, kind: 'user', text, request: { text, model: request.model, attachments: files, permission: request.permission, responseStyle: request.responseStyle }, ...names });
     chat.running = true; chat.cancelled = false; chat.apiAbort = controller;
     chat.activity = { startedAt: Date.now(), outputTokens: 0 };
     this.emit(chat, { type: 'state', running: true }); this.emit(chat, { type: 'activity', activity: chat.activity }); this.onChange?.(id);

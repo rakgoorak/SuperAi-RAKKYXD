@@ -25,6 +25,22 @@ test('custom endpoints receive only explicitly approved origins and retain cance
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('pictures go along as image parts, and plain messages stay plain text', async () => {
+  const originalFetch = globalThis.fetch;
+  let body: any;
+  globalThis.fetch = async (_url, init) => {
+    body = JSON.parse(String(init?.body));
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+  };
+  try {
+    const provider = new OpenAiCompatibleProvider({ providerId: 'custom', baseURL: 'https://custom.example/v1', apiKey: 'dummy-custom-token', model: 'demo', approvedOrigins: ['https://custom.example'], throwErrors: true });
+    await provider.stream([{ role: 'user', content: 'hi' }, { role: 'user', content: 'look', images: [{ type: 'image/png', data: 'AAAA' }] }], () => {});
+    assert.equal(body.messages[0].content, 'hi');
+    assert.deepEqual(body.messages[1].content, [{ type: 'text', text: 'look' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }]);
+    assert.equal('images' in body.messages[1], false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('OpenAiCompatibleProvider initializes with correct defaults for DeepSeek, Groq, and OpenRouter', () => {
   const deepseek = new OpenAiCompatibleProvider({ providerId: 'deepseek' });
   assert.equal(deepseek.name, 'deepseek');

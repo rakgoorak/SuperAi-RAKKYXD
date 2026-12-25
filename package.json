@@ -42,6 +42,7 @@
     "package:release": "node scripts/package-release.mjs",
     "archive:release": "node scripts/archive-release.mjs",
     "test:release": "node packages/desktop/test/release-smoke.mjs",
+    "test:installer": "node packages/desktop/test/installer-smoke.mjs",
     "test:team": "node packages/desktop/test/team-smoke.mjs",
     "test:voice": "node packages/desktop/test/voice-smoke.mjs",
     "installer:release": "node scripts/build-installer.mjs",
@@ -52,7 +53,7 @@
     "test:project-usability": "node packages/desktop/test/project-usability-smoke.mjs",
     "test:provider-conversation": "node packages/desktop/test/provider-conversation-smoke.mjs",
     "package:msix": "node scripts/package-msix.mjs",
-    "test:msix": "node --test scripts/package-msix.test.mjs",
+    "test:msix": "node --test scripts/package-msix.test.mjs scripts/sign-windows.test.mjs",
     "test:usage-consent": "node packages/desktop/test/usage-consent-smoke.mjs",
     "test:checkpoints": "node packages/desktop/test/checkpoint-ui-smoke.mjs",
     "test:hunk-review": "node packages/desktop/test/hunk-review-smoke.mjs",
@@ -60,7 +61,7 @@
     "test:queue": "node packages/desktop/test/queue-smoke.mjs"
   },
   "devDependencies": {
-    "@electron/packager": "^18.3.6",
+    "@electron/packager": "^20.3.1",
     "@types/node": "^22.10.2",
     "@vitejs/plugin-react": "^4.7.0",
     "esbuild": "^0.28.2",

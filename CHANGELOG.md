@@ -11,6 +11,7 @@ Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/
 ### Added
 - Custom providers, OpenRouter, DeepSeek and Groq can be chosen for a new chat in the AI menu under the message box and on the start page, with their model next to it. They could only be opened from "Open several chats" (`packages/studio/client/src/components/QuickChatControls.tsx`, `WorkspaceWelcome.tsx`).
 - Quitting asks first while an AI is still working (`packages/desktop/exit-guard.mjs`).
+- Pictures and PDFs can be attached in API chats, and for API models in Multi-AI Chat and AI team. A picture goes to models that can see it, a PDF as its text. A model that sees no pictures says so, and an older picture does not stop the chat (`packages/studio/server/ApiAttachments.ts`, `ApiConversation.ts`, `packages/core/src/providers/OpenAiCompatibleProvider.ts`).
 - The file explorer works from the keyboard and lists the whole project instead of the first 60 files (`packages/studio/client/src/components/FileExplorerPanel.tsx`).
 - The test-and-fix dialog has a Stop button and starts only when asked (`packages/studio/client/src/components/SelfHealingModal.tsx`).
 
@@ -29,6 +30,8 @@ Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/
 - Typing in a newly opened chat no longer goes to the terminal hidden under it, and Ctrl+F works there at once (`packages/studio/client/src/components/TerminalPane.tsx`).
 - In multi-AI chats and AI team, text typed while the previous message is still being sent is kept (`packages/studio/client/src/App.tsx`).
 - The first-launch question about counting users no longer covers Connect AI and Settings (`packages/studio/client/src/index.css`).
+- The Windows installer finds an earlier install in a folder with a Thai name, and no longer leaves its unpacked files behind when Windows still holds one of them (`packages/desktop/installer/installer-main.mjs`, `installer/windows/installer.nsi`).
+- A release that should be signed but cannot be stops the build instead of going out unsigned. Certificates from a card, USB key or cloud work too (`scripts/sign-windows.mjs`).
 - A failed background check of the OpenCode models no longer shows an error nobody asked for (`packages/studio/client/src/App.tsx`).
 - API chats appear in the chat history, and a summary by an API provider in a multi-AI chat works (`HistoryPanel.tsx`, `ChatPanel.tsx` in `packages/studio/client/src/components`).
 
@@ -38,7 +41,7 @@ Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/
 - Read-only chats get only the browser tools that look. In chats that ask first, running scripts in a page and uploading files ask too, or are left out where the CLI cannot ask (`packages/studio/server/BrowserTools.ts`).
 - Opening a project no longer runs programs named in its Git settings, and programs lying in a project are not started in place of Git or Windows' own (`packages/studio/server/SafeGit.ts`, `SystemPrograms.ts`).
 - Files on other computers in the network open only after a click, and Git and interface updates are installed only with a matching checksum (`PreviewFiles.ts`, `GitInstaller.ts` in `packages/studio/server`, `packages/desktop/client-updater.mjs`).
-- Updated Vite, DOMPurify, cross-spawn, semver, postcss-selector-parser and KaTeX to versions without known vulnerabilities.
+- Updated Vite, DOMPurify, cross-spawn, semver, postcss-selector-parser, KaTeX and the packaging tool to versions without known vulnerabilities. `npm audit` reports none.
 
 ## [1.3.6] - 2026-12-25
 

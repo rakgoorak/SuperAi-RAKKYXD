@@ -98,7 +98,17 @@ Section "Unpack"
     MessageBox MB_ICONSTOP "$(LaunchFailed)" /SD IDOK
   SetErrorLevel $0
   SetOutPath "$TEMP"
-  RMDir /r "$STAGE"
+  ; Right after the installer window closes, Windows or an antivirus may still hold one of its files:
+  ; without another try, hundreds of megabytes would stay in the temp folder.
+  StrCpy $2 0
+  clean:
+    RMDir /r "$STAGE"
+    IfFileExists "$STAGE\*.*" 0 cleaned
+    IntOp $2 $2 + 1
+    IntCmp $2 20 cleaned
+    Sleep 500
+    Goto clean
+  cleaned:
 SectionEnd
 
 Function un.onInit

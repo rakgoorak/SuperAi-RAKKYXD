@@ -13,6 +13,8 @@ import {
 } from "@superai-rakkyxd/core";
 import { CliProvider, attachmentProblem } from "./CliProvider.js";
 import { CLOUD_PROVIDERS, cloudKeys, isCloud } from "./CloudKeys.js";
+import { explainApiError } from "./ApiConversation.js";
+import { attachmentRoom, loadAttachments } from "./ApiAttachments.js";
 import { cliLaunch } from "./CliCatalog.js";
 import { Seat, validateSeat } from "./Providers.js";
 import { skillPrompt } from "./ChatSkills.js";
@@ -389,9 +391,14 @@ export class AgentRunManager {
       record.status = 'completed';
       return result.text;
     }
+    // An API model cannot open a file by its path: it gets the pictures and the words of a PDF.
+    const files = isCloud(seat.provider) && opts.attachments.length ? await loadAttachments(opts.attachments, attachmentRoom()) : undefined;
+    if (files) prompt += files.text;
+    for (const text of files?.notices || []) opts.run.activity.push({ at: Date.now(), who: seat.name, text });
     const originalStream = provider.stream.bind(provider);
-    provider.stream = async (...args) => {
-      const response = await originalStream(...args);
+    provider.stream = async (messages, ...rest) => {
+      const seen = files?.images.length ? messages.map((message, index) => index === messages.findIndex(item => item.role === 'user') ? { ...message, images: files.images } : message) : messages;
+      const response = await originalStream(seen, ...rest).catch((error: any) => { throw isCloud(seat.provider) ? explainApiError(error, provider.name, !!files?.images.length) : error; });
       const u = response.usage;
       if (u && Number.isFinite(u.promptTokens) && Number.isFinite(u.completionTokens)) record.calls.push({ input: u.promptTokens, output: u.completionTokens });
       else record.missing = true;

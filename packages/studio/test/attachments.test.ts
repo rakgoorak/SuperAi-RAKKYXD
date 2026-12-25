@@ -88,6 +88,7 @@ test('chat providers get attachments the way each CLI reads files', () => {
   assert.equal(attachmentProblem('cli:codex', ['/p/a.png']), '');
   assert.match(attachmentProblem('cli:codex', ['/p/a.pdf']), /ไม่รับ PDF/);
   assert.match(attachmentProblem('qwen2.5-coder:7b', ['/p/a.png']), /Ollama/);
+  assert.equal(attachmentProblem('openrouter', ['/p/a.png', '/p/a.pdf']), '');
   assert.equal(attachmentProblem('qwen2.5-coder:7b', []), '');
   assert.deepEqual(promptArguments('claude-code', false, undefined, '', false, ['/p/a.png']).slice(-4), ['--permission-mode', 'plan', '--tools', 'Read']);
   assert.deepEqual(promptArguments('claude-code', false).slice(-1), ['']);
