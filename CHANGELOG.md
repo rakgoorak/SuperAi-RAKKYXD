@@ -6,7 +6,7 @@ All notable changes to SuperAi & RAKKYXD are documented here. The format follows
 
 Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/RELEASE.md).
 
-## [Unreleased]
+## [1.3.7] - 2026-12-25
 
 ### Added
 - Custom providers, OpenRouter, DeepSeek and Groq can be chosen for a new chat in the AI menu under the message box and on the start page, with their model next to it. They could only be opened from "Open several chats" (`packages/studio/client/src/components/QuickChatControls.tsx`, `WorkspaceWelcome.tsx`).
