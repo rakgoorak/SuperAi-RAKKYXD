@@ -1,3 +1,13 @@
+# SuperAi & RAKKYXD v1.3.6
+
+- **Custom providers can now be added:** Adding your own OpenAI-compatible service or a model you run yourself, in Settings > API Key, failed with "Could not save the key encrypted". The key is now saved, and you can start a chat with that model.
+
+## ภาษาไทย
+
+- **เพิ่ม Custom Provider ได้แล้ว:** ก่อนหน้านี้ การเพิ่มบริการที่ใช้ API แบบ OpenAI หรือโมเดลที่รันเอง ที่ การตั้งค่า > API Key จะขึ้นว่า "บันทึก key แบบเข้ารหัสไม่สำเร็จ" ตอนนี้บันทึก key ได้ และเปิดแชตกับโมเดลนั้นได้เลย
+
+---
+
 # SuperAi & RAKKYXD v1.3.5
 
 - **Connect an AI with one button:** Press Connect next to Claude, ChatGPT, Antigravity or OpenCode. The app installs what is missing, opens the sign-in page and continues by itself when you are signed in. You no longer need to choose a folder first. The same list is in Settings > Connect AI.

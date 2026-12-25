@@ -6,6 +6,11 @@ All notable changes to SuperAi & RAKKYXD are documented here. The format follows
 
 Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/RELEASE.md).
 
+## [1.3.6] - 2026-12-25
+
+### Fixed
+- Custom providers can be added. Their keys could not be saved, because the encrypted key store only accepted OpenRouter, DeepSeek and Groq (`packages/core/src/providers/CredentialStore.ts`, `packages/studio/server/CustomProviders.ts`).
+
 ## [1.3.5] - 2026-12-24
 
 ### Changed
