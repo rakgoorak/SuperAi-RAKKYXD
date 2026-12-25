@@ -1,3 +1,27 @@
+# SuperAi & RAKKYXD v1.3.7
+
+- **Your own AI services work in chat:** Custom providers, OpenRouter, DeepSeek and Groq can be chosen for a new chat, in the AI menu under the message box and on the start page.
+- **Attach pictures and PDFs in API chats:** Pictures go to models that can see them, and a PDF is sent as its text. This also works for API models in Multi-AI Chat and AI team. A model that cannot see pictures says so.
+- **Clear reasons when a request fails:** The chat tells you when the key is wrong, the credit is used up, the model does not exist or the service cannot be reached.
+- **Your work is kept:** Messages waiting in the queue survive a restart. The app asks before it quits while an AI is working, and before it deletes a worktree with files you have not committed. Files the AI changed while you had them open are not overwritten, and damaged data files are restored from the previous copy.
+- **Safer:** Other programs and web pages can no longer use the app's local server. The built-in tools of API chats stay inside your project folder, and opening a project no longer runs programs named in its Git settings.
+- **File explorer:** It lists the whole project instead of the first 60 files, and works from the keyboard.
+- **MCP servers:** They are saved in the format each AI reads, and can be switched off for Claude Code.
+- **Windows installer:** It finds an earlier install in a folder with a Thai name, and cleans up its temporary files.
+
+## ภาษาไทย
+
+- **ใช้บริการ AI ของคุณเองในแชตได้:** เลือก Custom Provider, OpenRouter, DeepSeek และ Groq ตอนเปิดแชตใหม่ได้ ทั้งจากเมนู AI ใต้ช่องพิมพ์และจากหน้าเริ่มต้น
+- **แนบรูปและ PDF ในแชต API ได้:** รูปจะส่งให้โมเดลที่อ่านรูปได้ ส่วน PDF ส่งเป็นข้อความในไฟล์ ใช้กับโมเดล API ใน "ถามหลาย AI" และ "ทีม AI" ได้ด้วย ถ้าโมเดลอ่านรูปไม่ได้ แชตจะบอก
+- **บอกสาเหตุเมื่อส่งไม่สำเร็จ:** แชตจะบอกว่า key ผิด เครดิตหมด ไม่มีโมเดลนี้ หรือติดต่อบริการไม่ได้
+- **งานไม่หาย:** ข้อความที่รออยู่ในคิวยังอยู่หลังเปิดแอปใหม่ แอปจะถามก่อนปิดถ้า AI ยังทำงานอยู่ และถามก่อนลบ worktree ที่มีไฟล์ยังไม่ได้ commit ไฟล์ที่ AI แก้ระหว่างที่คุณเปิดอยู่จะไม่ถูกเขียนทับ และไฟล์ข้อมูลที่เสียจะกู้จากสำเนาก่อนหน้า
+- **ปลอดภัยขึ้น:** โปรแกรมอื่นและหน้าเว็บใช้เซิร์ฟเวอร์ในเครื่องของแอปไม่ได้แล้ว เครื่องมือของแชต API อยู่แค่ในโฟลเดอร์โปรเจกต์ และการเปิดโปรเจกต์จะไม่รันโปรแกรมที่ระบุไว้ในการตั้งค่า Git ของโปรเจกต์นั้น
+- **รายการไฟล์:** แสดงไฟล์ทั้งโปรเจกต์แทนที่จะแสดงแค่ 60 ไฟล์แรก และใช้คีย์บอร์ดได้
+- **MCP server:** บันทึกในรูปแบบที่ AI แต่ละตัวอ่านได้ และปิดใช้กับ Claude Code ได้
+- **ตัวติดตั้ง Windows:** หาโปรแกรมเดิมในโฟลเดอร์ชื่อภาษาไทยเจอ และลบไฟล์ชั่วคราวให้เรียบร้อย
+
+---
+
 # SuperAi & RAKKYXD v1.3.6
 
 - **Custom providers can now be added:** Adding your own OpenAI-compatible service or a model you run yourself, in Settings > API Key, failed with "Could not save the key encrypted". The key is now saved, and you can start a chat with that model.
