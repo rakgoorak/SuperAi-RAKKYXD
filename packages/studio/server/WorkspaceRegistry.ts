@@ -4,11 +4,25 @@ import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { Workspace, AgentThread } from "./types.js";
 import { tr } from './i18n.js';
+import { damagedNotice, readJsonSafely, writeFileSafely } from './SafeFile.js';
+
+const DEFAULT_ID = "ws-default";
+
+/** Folders the app may be started from that are nobody's project: its own install folder (removed by
+ *  an uninstall), a whole disk (macOS starts apps in "/"), the home folder and the Windows folder. */
+export function isProjectFolder(root: string, appDir = path.dirname(process.execPath)): boolean {
+  const key = (p: string) => { const full = path.resolve(p); return process.platform === "linux" ? full : full.toLowerCase(); };
+  const inside = (parent: string) => key(root) === key(parent) || key(root).startsWith(key(parent) + path.sep);
+  if (path.parse(path.resolve(root)).root === path.resolve(root) || key(root) === key(os.homedir())) return false;
+  return !inside(appDir) && !(process.env.SystemRoot && inside(process.env.SystemRoot));
+}
 
 export class WorkspaceRegistry {
   private storagePath: string;
   private workspaces: Map<string, Workspace> = new Map();
   private lastSaved = "";
+  /** What to tell the user when the saved list was damaged. */
+  public warning?: string;
 
   constructor(customPath?: string) {
     if (customPath) {
@@ -29,9 +43,11 @@ export class WorkspaceRegistry {
 
   private initDefaults(): void {
     const cwd = process.cwd();
+    // Without a real project folder the app starts with none: chats then use the general chat folder.
+    if (!isProjectFolder(cwd)) return;
     const defaultWorkspaces: Workspace[] = [
       {
-        id: "ws-default",
+        id: DEFAULT_ID,
         name: path.basename(cwd) || tr("โปรเจกต์ของฉัน"),
         rootPath: cwd,
         threads: [],
@@ -44,29 +60,32 @@ export class WorkspaceRegistry {
     this.save();
   }
 
+  /** Up to v1.3.6 the first project could be the app's own folder. Take that entry off the list when
+   *  nothing uses it; files in the folder are left alone. */
+  public dropMisplacedDefault(usedIds: Iterable<string | undefined>): void {
+    const ws = this.workspaces.get(DEFAULT_ID);
+    if (!ws || ws.threads.length || ws.instructions || ws.pinnedFiles?.length || ws.favorite) return;
+    if (isProjectFolder(ws.rootPath) || [...usedIds].includes(DEFAULT_ID)) return;
+    this.workspaces.delete(DEFAULT_ID);
+    this.save();
+  }
+
   private load(): void {
-    try {
-      if (fs.existsSync(this.storagePath)) {
-        const data = fs.readFileSync(this.storagePath, "utf8");
-        const list: Workspace[] = JSON.parse(data);
-        if(!Array.isArray(list)||list.some(ws=>typeof ws.id!=="string"||typeof ws.name!=="string"||typeof ws.rootPath!=="string"||!Array.isArray(ws.threads)))throw new Error(tr("รูปแบบข้อมูลไม่ถูกต้อง"));
-        for (const ws of list) {
-          this.workspaces.set(ws.id, ws);
-        }
-        this.lastSaved=JSON.stringify(list);
-      }
-    } catch {
-      throw new Error(tr`อ่านข้อมูลโปรเจกต์ไม่ได้: ${this.storagePath} ไฟล์เดิมยังไม่ถูกแก้ไข กรุณาตรวจรูปแบบ JSON และสิทธิ์อ่าน`);
-    }
+    // A damaged list must not keep the app from opening: use the previous copy, else start with none.
+    // The damaged file is kept next to it as "<file>.broken-<time>".
+    const valid = (list: unknown): list is Workspace[] => Array.isArray(list) && list.every(ws => ws && typeof ws.id === "string" && typeof ws.name === "string" && typeof ws.rootPath === "string" && Array.isArray(ws.threads));
+    const { value, missing, recovered } = readJsonSafely(this.storagePath, valid);
+    if (!missing && (recovered || value === undefined)) this.warning = damagedNotice(tr("รายการโปรเจกต์"), this.storagePath, recovered);
+    if (value === undefined) return;
+    for (const ws of value as Workspace[]) this.workspaces.set(ws.id, ws);
+    this.lastSaved = JSON.stringify(value);
   }
 
   private save(): void {
     try {
       const list = Array.from(this.workspaces.values());
-      const tempPath = `${this.storagePath}.tmp`;
       const content=JSON.stringify(list, null, 2);
-      fs.writeFileSync(tempPath, content, "utf8");
-      fs.renameSync(tempPath, this.storagePath);
+      writeFileSafely(this.storagePath, content, { backup: true });
       this.lastSaved=content;
     } catch {
       if(this.lastSaved)this.workspaces=new Map((JSON.parse(this.lastSaved) as Workspace[]).map(ws=>[ws.id,ws]));

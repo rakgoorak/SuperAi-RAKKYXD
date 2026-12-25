@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { GitBranch, Plus, Trash2, X, LoaderCircle, CheckCircle2, AlertCircle, FolderGit2 } from 'lucide-react';
-import { getWorktrees, createWorktree, deleteWorktree, type WorktreeInfo } from '../api';
+import { ApiError, getWorktrees, createWorktree, deleteWorktree, type WorktreeInfo } from '../api';
 import '../worktree-modal.css';
 import { tr } from '../i18n';
 
@@ -87,7 +87,14 @@ export function WorktreeModal({ open, onClose, wsId, onSelectWorktree, onWorktre
     setDeletingPath(wt.path);
     setError(null);
     try {
-      await deleteWorktree(wsId, wt.path, true);
+      try {
+        await deleteWorktree(wsId, wt.path, true);
+      } catch (err) {
+        // The folder still holds work that exists nowhere else: say what, and ask once more.
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+        if (!window.confirm(`${err.message}\n\n${tr("ลบทิ้งทั้งหมดเลยไหม? กู้คืนไม่ได้")}`)) return;
+        await deleteWorktree(wsId, wt.path, true, true);
+      }
       setNotice(tr`ลบ Worktree "${wt.branch}" เรียบร้อยแล้ว`);
       await fetchWorktrees();
     } catch (err: any) {

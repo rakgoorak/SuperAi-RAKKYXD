@@ -2,6 +2,54 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { BaseTool, ExecutionContext, ToolResult } from './BaseTool.js';
 
+const isInside = (root: string, target: string) => {
+  const relative = path.relative(root, target);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+
+/**
+ * Where a file named by the AI really is. The file tools work in the project folder only: a page or
+ * file the AI read could otherwise talk it into opening keys or changing settings elsewhere. Links are
+ * followed first, so one inside the project cannot lead out of it.
+ */
+async function insideProject(cwd: string, filePath: string): Promise<string> {
+  if (typeof filePath !== 'string' || !filePath.trim() || /[\u0000-\u001f]/.test(filePath)) throw new Error('A file path is required.');
+  const root = await fs.realpath(cwd), target = path.resolve(cwd, filePath);
+  // A network path is refused before it is touched: only looking at it signs in to that computer.
+  if (!isInside(path.resolve(cwd), target) && !isInside(root, target)) throw new Error('This path is outside the project folder.');
+  let existing = target, rest = '';
+  for (;;) {
+    const real = await fs.realpath(existing).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return null; throw error; });
+    if (real) {
+      if (!isInside(root, real)) throw new Error('This path leads outside the project folder.');
+      return path.join(real, rest);
+    }
+    rest = path.join(path.basename(existing), rest);
+    existing = path.dirname(existing);
+  }
+}
+
+/** "src/**\/*.ts" as a pattern for paths with forward slashes. A pattern without a slash matches the name anywhere. */
+function globPattern(glob: string): RegExp {
+  const text = glob.replace(/\\/g, '/').replace(/^\.?\//, '');
+  let source = '', depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '*' && text[i + 1] === '*') { i++; if (text[i + 1] === '/') { i++; source += '(?:.*/)?'; } else source += '.*'; }
+    else if (char === '*') source += '[^/]*';
+    else if (char === '?') source += '[^/]';
+    else if (char === '{') { depth++; source += '(?:'; }
+    else if (char === '}' && depth) { depth--; source += ')'; }
+    else if (char === ',' && depth) source += '|';
+    else source += char.replace(/[.+^$()|[\]\\{}]/g, '\\$&');
+  }
+  return new RegExp(`${text.includes('/') ? '^' : '(?:^|/)'}${source}${')'.repeat(depth)}$`, 'i');
+}
+
+const MAX_FOUND = 1000;
+/** Bigger files are generated or data, not source to search. */
+const MAX_GREP_SIZE = 2 * 1024 * 1024;
+
 export class ViewFileTool extends BaseTool {
   name = 'view_file';
   description = 'Read the contents of a file with optional line range slicing (1-indexed).';
@@ -19,11 +67,8 @@ export class ViewFileTool extends BaseTool {
     args: { filePath: string; startLine?: number; endLine?: number },
     context: ExecutionContext
   ): Promise<ToolResult> {
-    const fullPath = path.isAbsolute(args.filePath)
-      ? args.filePath
-      : path.join(context.cwd, args.filePath);
-
     try {
+      const fullPath = await insideProject(context.cwd, args.filePath);
       const raw = await fs.readFile(fullPath, 'utf-8');
       const lines = raw.split('\n');
       const MAX_VIEW_LINES = 500;
@@ -72,11 +117,8 @@ export class WriteFileTool extends BaseTool {
     args: { filePath: string; content: string },
     context: ExecutionContext
   ): Promise<ToolResult> {
-    const fullPath = path.isAbsolute(args.filePath)
-      ? args.filePath
-      : path.join(context.cwd, args.filePath);
-
     try {
+      const fullPath = await insideProject(context.cwd, args.filePath);
       await fs.mkdir(path.dirname(fullPath), { recursive: true });
       await fs.writeFile(fullPath, args.content, 'utf-8');
       return {
@@ -111,15 +153,12 @@ export class ReplaceFileContentTool extends BaseTool {
     args: { filePath: string; targetContent: string; replacementContent: string; allowMultiple?: boolean },
     context: ExecutionContext
   ): Promise<ToolResult> {
-    const fullPath = path.isAbsolute(args.filePath)
-      ? args.filePath
-      : path.join(context.cwd, args.filePath);
-
     try {
+      const fullPath = await insideProject(context.cwd, args.filePath);
       const content = await fs.readFile(fullPath, 'utf-8');
       const occurrences = content.split(args.targetContent).length - 1;
 
-      if (occurrences === 0) {
+      if (!args.targetContent || occurrences === 0) {
         return {
           success: false,
           output: '',
@@ -137,7 +176,7 @@ export class ReplaceFileContentTool extends BaseTool {
 
       const updated = args.allowMultiple
         ? content.split(args.targetContent).join(args.replacementContent)
-        : content.replace(args.targetContent, args.replacementContent);
+        : content.replace(args.targetContent, () => args.replacementContent); // as text: "$&" has no meaning here
 
       await fs.writeFile(fullPath, updated, 'utf-8');
       return {
@@ -168,8 +207,10 @@ export class GlobSearchTool extends BaseTool {
   async execute(args: { pattern: string }, context: ExecutionContext): Promise<ToolResult> {
     const baseDir = context.cwd;
     const matches: string[] = [];
+    const wanted = globPattern(String(args.pattern || '*'));
 
     async function walk(dir: string, rel: string) {
+      if (context.signal?.aborted) return;
       let entries;
       try {
         entries = await fs.readdir(dir, { withFileTypes: true });
@@ -185,10 +226,7 @@ export class GlobSearchTool extends BaseTool {
         if (entry.isDirectory()) {
           await walk(entryFull, entryRel);
         } else if (entry.isFile()) {
-          const ext = path.extname(entry.name);
-          if (args.pattern.endsWith(ext) || args.pattern.includes('*')) {
-            matches.push(entryRel);
-          }
+          if (wanted.test(entryRel)) matches.push(entryRel);
         }
       }
     }
@@ -196,7 +234,9 @@ export class GlobSearchTool extends BaseTool {
     await walk(baseDir, '');
     return {
       success: true,
-      output: matches.length > 0 ? matches.join('\n') : 'No matching files found.',
+      output: matches.length > 0
+        ? matches.slice(0, MAX_FOUND).join('\n') + (matches.length > MAX_FOUND ? `\n[... ${matches.length - MAX_FOUND} more, use a narrower pattern ...]` : '')
+        : 'No matching files found.',
       metadata: { count: matches.length, files: matches },
     };
   }
@@ -220,9 +260,13 @@ export class GrepSearchTool extends BaseTool {
   ): Promise<ToolResult> {
     const baseDir = context.cwd;
     const results: string[] = [];
-    const regex = new RegExp(args.query, 'i');
+    let regex: RegExp;
+    // Text such as "foo(" is no regex: search for it as it is.
+    try { regex = new RegExp(args.query, 'i'); }
+    catch { regex = new RegExp(String(args.query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
 
     async function walk(dir: string, rel: string) {
+      if (context.signal?.aborted) return;
       let entries;
       try {
         entries = await fs.readdir(dir, { withFileTypes: true });
@@ -240,11 +284,13 @@ export class GrepSearchTool extends BaseTool {
         } else if (entry.isFile()) {
           if (args.extension && !entry.name.endsWith(args.extension)) continue;
           try {
+            if ((await fs.stat(entryFull)).size > MAX_GREP_SIZE) continue;
             const content = await fs.readFile(entryFull, 'utf-8');
+            if (content.includes('\0')) continue;
             const lines = content.split('\n');
             lines.forEach((line, idx) => {
               if (regex.test(line)) {
-                results.push(`${entryRel}:${idx + 1}: ${line.trim()}`);
+                results.push(`${entryRel}:${idx + 1}: ${line.trim().slice(0, 500)}`);
               }
             });
           } catch {}

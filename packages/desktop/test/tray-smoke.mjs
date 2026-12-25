@@ -32,10 +32,11 @@ try {
   if (process.platform === 'darwin') assert.ok(bounds.width > 0 && bounds.width <= 44 && bounds.height <= 44, `tray icon fits the menu bar: ${JSON.stringify(bounds)}`);
   assert.ok(initial.menu.some(item => item.id === 'quit-app' && item.label.includes('Exit')));
   const base = new URL(page.url()).origin;
-  const response = await fetch(base + '/api/terminals/spawn', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ agentType: 'terminal', name: 'Tray background job', command: process.execPath,
+  assert.equal((await fetch(base + '/api/workspaces')).status, 403, 'only the window itself may use the API');
+  const response = await page.request.fetch(base + '/api/terminals/spawn', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    data: JSON.stringify({ agentType: 'terminal', name: 'Tray background job', command: process.execPath,
       args: ['-e', "setTimeout(() => console.log('TRAY_BACKGROUND_OK'), 1500)"], cwd: data, forcePipe: true }) });
-  const task = await response.json(); assert.equal(response.ok, true, JSON.stringify(task));
+  const task = await response.json(); assert.equal(response.ok(), true, JSON.stringify(task));
 
   steps.step('X hides without stopping the server or background process');
   await desktop.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).close(), initial.windowId);
@@ -45,7 +46,7 @@ try {
   const deadline = Date.now() + 15000;
   let completed;
   do {
-    const sessions = await (await fetch(base + '/api/terminals')).json();
+    const sessions = await (await page.request.get(base + '/api/terminals')).json();
     completed = sessions.find(item => item.id === task.id && item.bufferedOutput.includes('TRAY_BACKGROUND_OK'));
     if (!completed) await new Promise(resolve => setTimeout(resolve, 100));
   } while (!completed && Date.now() < deadline);
@@ -64,7 +65,7 @@ try {
   assert.equal(restored.visible, true); assert.equal(restored.minimized, false);
 
   steps.step('native tray Exit terminates the app');
-  const closed = desktop.waitForEvent('close', { timeout: 15000 });
+  const closed = desktop.waitForEvent('close', { timeout: 45000 });
   await desktop.evaluate(() => { setTimeout(() => globalThis.superaiTrayFixture.menu.getMenuItemById('quit-app').click(), 50); });
   await closed;
   assert.equal(processHandle.exitCode, 0);

@@ -6,6 +6,7 @@ import { cliEnv, cliInstallEnv, findExecutable, getCliDefinition, incompleteInst
 import { installNode22 } from './NodeInstaller.js';
 import { installPortableGit } from './GitInstaller.js';
 import { tr } from './i18n.js';
+import { systemProgram } from './SystemPrograms.js';
 
 export interface InstallJob {
   id: string;
@@ -88,7 +89,7 @@ export class CliInstallManager {
   private killChild(child: ChildProcess) {
     if (!child.pid) return;
     if (process.platform === 'win32') {
-      const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+      const killer = spawn(systemProgram('taskkill'), ['/PID', String(child.pid), '/T', '/F'], {
         windowsHide: true,
         stdio: 'ignore',
       });
@@ -177,7 +178,7 @@ export class CliInstallManager {
 ` };
       this.jobs.set(job.id, job);
       if (process.platform === 'win32')
-        this.runInstaller(job, cli, 'powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `irm '${script.win32}' | iex`]);
+        this.runInstaller(job, cli, systemProgram('powershell'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `irm '${script.win32}' | iex`]);
       else this.runInstaller(job, cli, '/bin/bash', ['-c', `curl -fsSL '${script.posix}' | bash`]);
       return job;
     }

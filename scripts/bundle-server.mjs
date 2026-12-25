@@ -2,9 +2,9 @@ import path from 'node:path';
 import { builtinModules } from 'node:module';
 import { build } from 'esbuild';
 
-// The studio files that something outside the server opens by name: the desktop app imports the first three,
+// The studio files that something outside the server opens by name: the desktop app imports the first four,
 // and AI command-line tools start BrowserMcp.js as a program of its own.
-const ENTRIES = ['StudioServer', 'i18n', 'BrowserPage', 'BrowserMcp'];
+const ENTRIES = ['StudioServer', 'i18n', 'BrowserPage', 'BrowserTools', 'BrowserMcp'];
 // Stay in node_modules: Electron itself, native code, and Playwright, which is loaded only when it is used.
 const EXTERNAL = ['electron', '@lydell/node-pty', 'playwright-core'];
 const LOADED_LATER = ['playwright-core'];

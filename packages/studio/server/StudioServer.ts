@@ -2,13 +2,13 @@ import { accounts } from "./Accounts.js";
 import { registerAccountRoutes } from "./AccountRoutes.js";
 import { SelfHealingManager } from './SelfHealingManager.js';
 import { CrossReviewManager } from './CrossReviewManager.js';
-import { projectChanges, projectFile, stageFile, unstageFile, discardFile, saveProjectFile, revertHunk } from "./ProjectChanges.js";
-import { listWorktrees, createWorktree, mergeWorktree, removeWorktree } from "./GitWorktrees.js";
-import { readPreviewFile, resolvePreviewPath, OutsideProjectError } from './PreviewFiles.js';
+import { projectChanges, projectFile, stageFile, unstageFile, discardFile, saveProjectFile, FileChangedError, revertHunk } from "./ProjectChanges.js";
+import { listWorktrees, createWorktree, mergeWorktree, removeWorktree, WorktreeLossError } from "./GitWorktrees.js";
+import { readPreviewFile, resolvePreviewPath, isNetworkPath, OutsideProjectError } from './PreviewFiles.js';
 import { workingContext } from './WorkingContext.js';
 import { writeFileSafely, readJsonSafely } from './SafeFile.js';
 import { branchChoices, selectBranch } from './BranchSelection.js';
-import { listProjectFiles } from './ProjectFiles.js';
+import { listProjectFiles, MAX_FILES } from './ProjectFiles.js';
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -34,18 +34,18 @@ import { customProviders } from './CustomProviders.js';
 import { trustFolder, repairCodexConfigFile } from "./FolderTrust.js";
 import { CliVersionManager, VERSIONED_CLIS } from "./CliVersions.js";
 import { AttachmentError, MAX_ATTACHMENT_BYTES, resolveAttachments, saveAttachment } from "./AttachmentStore.js";
-import { CliChatManager, CHAT_CLIS, CHAT_PERMISSIONS, supportsChatPermission } from "./CliChat.js";
+import { CliChatManager, CHAT_CLIS, CHAT_PERMISSIONS, supportsChatPermission, type ChatPermission } from "./CliChat.js";
 import { getProjectRules, nativeRuleFiles } from "./ProjectRules.js";
 import { buildProjectContext, readProjectText } from './ProjectContext.js';
 import { responseStyle } from './ResponseStyle.js';
 import { handoffBlock } from './Handoff.js';
 import { cleanPrediction, nextPromptRequest, predictionSeat } from './NextPrompt.js';
 import { CliProvider } from './CliProvider.js';
-import { listMcpServers, saveMcpServer, removeMcpServer, toggleMcpServer } from './McpManager.js';
+import { listMcpServers, repairMcpConfigs, saveMcpServer, removeMcpServer, toggleMcpServer } from './McpManager.js';
 import { serverLocale, setServerLocale, tr } from './i18n.js';
 import { browserHandler, browserToken, registerBrowserHandler, setBrowserBase, type BrowserHandler } from './BrowserTools.js';
 import { closeExternal, runExternal, type ExternalKind } from './ExternalBrowser.js';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export function isValidLocalHost(hostHeader: string | undefined): boolean {
   if (!hostHeader) return true;
@@ -63,6 +63,26 @@ export function isValidLocalHost(hostHeader: string | undefined): boolean {
   const port = colonIndex === -1 ? '' : trimmed.slice(colonIndex + 1);
   if (port && !/^\d+$/.test(port)) return false;
   return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+const isFolder = (dir: string) => { try { return fs.statSync(dir).isDirectory(); } catch { return false; } };
+const folderGone = (dir: string) => tr`ไม่พบโฟลเดอร์ ${dir} อาจถูกย้าย เปลี่ยนชื่อ ลบ หรือไดรฟ์ไม่ได้เชื่อมต่อ แก้ที่อยู่ได้ที่เมนู ... ของโปรเจกต์`;
+/** Name of the cookie that carries `accessKey`. */
+export const ACCESS_COOKIE = "superai-key";
+
+/** Aborts when the window gives up on a request (closed, or its Stop button) before it was answered. */
+function abortOnClose(res: Response): AbortSignal {
+  const controller = new AbortController();
+  res.on("close", () => { if (!res.writableEnded) controller.abort(); });
+  return controller.signal;
+}
+/** The model, effort and permission the user picked for a room, for a message another panel sends into it. */
+function roomChoices(body: any): { model?: string; effort?: string; permission?: ChatPermission } {
+  return {
+    ...(typeof body?.model === "string" && body.model.length <= 200 ? { model: body.model } : {}),
+    ...(typeof body?.effort === "string" && body.effort.length <= 40 ? { effort: body.effort } : {}),
+    ...(CHAT_PERMISSIONS.includes(body?.permission) ? { permission: body.permission } : {}),
+  };
 }
 
 export class StudioServer {
@@ -93,7 +113,11 @@ export class StudioServer {
   private clientDistPath: string = "";
   private fallbackClientDist: string = "";
 
-  constructor(options?: { port?: number; customWorkspacePath?: string; browser?: BrowserHandler; clientDist?: string }) {
+  /** Secret of this run that only the app's own window has (as a cookie). Without one (dev, `npm start`) any local page of this address may call. */
+  private accessKey = "";
+
+  constructor(options?: { port?: number; customWorkspacePath?: string; browser?: BrowserHandler; clientDist?: string; accessKey?: string }) {
+    this.accessKey = options?.accessKey || "";
     if (options?.browser) registerBrowserHandler(options.browser);
     if (options?.clientDist) this.clientDistPath = options.clientDist;
     this.agentRuns = new AgentRunManager(
@@ -125,6 +149,9 @@ export class StudioServer {
         return res
           .status(403)
           .json({ error: tr("อนุญาตเฉพาะการเชื่อมต่อในเครื่อง") });
+      // The AI's browser tools carry a token of their own, checked by their route.
+      if (/^\/+api(\/|$)/i.test(req.path) && req.path !== '/api/browser-tool' && !this.hasAccess(req.headers.cookie))
+        return res.status(403).json({ error: tr("ใช้ได้จากหน้าต่างของแอปเท่านั้น") });
       const secFetchSite = req.headers['sec-fetch-site'];
       if (secFetchSite === 'cross-site')
         return res.status(403).json({ error: tr("ไม่อนุญาตการเรียกแบบ cross-site") });
@@ -142,6 +169,8 @@ export class StudioServer {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("X-Frame-Options", "DENY");
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      // No script-src here: frames made from text (Canvas) inherit this policy and need inline scripts.
+      res.setHeader("Content-Security-Policy", "base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
       next();
     });
     this.app.use(express.json({limit:'1mb'}));
@@ -163,24 +192,47 @@ export class StudioServer {
       server: this.server,
       verifyClient: (info: { origin: string; req: http.IncomingMessage }) => {
         if (info.origin && !this.allowedOrigin(info.origin)) return false;
+        if (!this.hasAccess(info.req.headers.cookie)) return false;
         return isValidLocalHost(info.req.headers.host);
       },
     });
 
     // Undo the duplicate [projects] table SuperAi 1.0.2 could add to Codex's config on macOS.
     repairCodexConfigFile();
+    repairMcpConfigs();
     this.setupRoutes();
     this.setupWebSockets();
+  }
+
+  private storageWarnings(): string[] {
+    return [this.workspaceRegistry.warning, this.agentRuns.warning, customProviders.warning].filter((w): w is string => !!w);
   }
 
   private viewOf(id: string): "chat" | "terminal" {
     return this.views.get(id) || "terminal";
   }
 
+  /** An AI CLI that is working somewhere: replacing its program now would break that work. */
+  private cliInUse(cli: string): boolean {
+    const rooms = this.terminalManager.listSessions().filter((s) => s.agentType === cli);
+    if (rooms.some((s) => ["running", "stopping"].includes(s.status) || this.chats.isRunning(s.id)) || this.agentRuns.usesCli(cli)) return true;
+    // A chat between two messages keeps its process ready. It starts again with the next message.
+    for (const room of rooms) this.chats.release(room.id);
+    return false;
+  }
+
   /** What a room is doing right now, so the room list can show it. */
   private activityOf(id: string): "working" | "waiting" | undefined {
     if (this.viewOf(id) === "chat") return this.chats.activityOf(id);
     return this.terminalManager.isAnswering(id) ? "working" : undefined;
+  }
+
+  /** Closing deletes the session: its AI stops, and its saved entry and chat history go too. */
+  private closeSession(id: string): boolean {
+    const killed = this.terminalManager.killSession(id);
+    this.chats.drop(id);
+    this.views.delete(id);
+    return killed;
   }
 
   /** Write the session list (chat sessions resume their chat's conversation). */
@@ -232,14 +284,20 @@ export class StudioServer {
     return { model: m, effort: e };
   }
 
+  private hasAccess(cookies: string | undefined): boolean {
+    if (!this.accessKey) return true;
+    const given = (cookies || "").split(";").map((part) => part.trim()).filter((part) => part.startsWith(`${ACCESS_COOKIE}=`)).map((part) => part.slice(ACCESS_COOKIE.length + 1));
+    const digest = (text: string) => createHash("sha256").update(text).digest();
+    return given.some((value) => timingSafeEqual(digest(value), digest(this.accessKey)));
+  }
+
   private allowedOrigin(origin: string): boolean {
     return [
       `http://localhost:${this.port}`,
       `http://127.0.0.1:${this.port}`,
       `http://[::1]:${this.port}`,
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-      "http://[::1]:5173",
+      // The development server of the window; never next to the installed app.
+      ...(this.accessKey ? [] : ["http://localhost:5173", "http://127.0.0.1:5173", "http://[::1]:5173"]),
     ].includes(origin);
   }
 
@@ -324,7 +382,7 @@ export class StudioServer {
     this.app.post('/api/clis/:id/install', (req,res)=> {
       try {
         const id=String(req.params.id);
-        if(id !== 'node' && (this.terminalManager.listSessions().some(s=>s.agentType===id && ['running','stopping'].includes(s.status)) || this.agentRuns.usesCli(id))) return res.status(409).json({error:tr("CLI นี้กำลังใช้งานอยู่ กรุณาปิด session/หยุดทีมก่อนติดตั้ง")});
+        if(id !== 'node' && this.cliInUse(id)) return res.status(409).json({error:tr("CLI นี้กำลังใช้งานอยู่ กรุณาปิด session/หยุดทีมก่อนติดตั้ง")});
         res.json(this.cliInstalls.start(id));
       } catch(error:any) {res.status(400).json({error:error.message});}
     });
@@ -422,10 +480,10 @@ export class StudioServer {
       if (!filePath) return res.status(400).json({ error: tr("กรุณาระบุพาธไฟล์") });
       if (typeof req.body?.content !== 'string') return res.status(400).json({ error: tr("กรุณาระบุเนื้อหาไฟล์") });
       try {
-        const success = await saveProjectFile(ws.rootPath, filePath, req.body.content);
+        const success = await saveProjectFile(ws.rootPath, filePath, req.body.content, typeof req.body.openedHash === 'string' ? req.body.openedHash : undefined);
         res.json({ success });
       } catch (error) {
-        res.status(400).json({ error: (error as Error).message });
+        res.status(error instanceof FileChangedError ? 409 : 400).json({ error: (error as Error).message });
       }
     });
     this.app.get('/api/workspaces/:wsId/worktrees', async (req, res) => {
@@ -476,10 +534,11 @@ export class StudioServer {
       if (!targetPath) return res.status(400).json({ error: tr("กรุณาระบุพาธของ Worktree ที่ต้องการลบ") });
       const deleteBranch = Boolean(req.body?.deleteBranch);
       try {
-        const success = await removeWorktree(ws.rootPath, targetPath, deleteBranch);
+        const success = await removeWorktree(ws.rootPath, targetPath, deleteBranch, req.body?.discardWork === true);
         res.json({ success });
       } catch (error) {
-        res.status(400).json({ error: (error as Error).message });
+        // 409: deleting would lose work. The user can confirm and send discardWork.
+        res.status(error instanceof WorktreeLossError ? 409 : 400).json({ error: (error as Error).message });
       }
     });
 
@@ -489,7 +548,7 @@ export class StudioServer {
       if (!ws) return res.status(404).json({ error: tr("ไม่พบโปรเจกต์") });
       try {
         const command = typeof req.body?.command === 'string' ? req.body.command : undefined;
-        const result = await this.selfHealing.runVerification(ws.rootPath, command);
+        const result = await this.selfHealing.runVerification(ws.rootPath, command, { signal: abortOnClose(res) });
         res.json(result);
       } catch (error: any) {
         res.status(500).json({ error: error.message });
@@ -503,6 +562,8 @@ export class StudioServer {
       const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : undefined;
       const command = typeof req.body?.command === 'string' ? req.body.command : undefined;
       const maxAttempts = Number(req.body?.maxAttempts) || 3;
+      // Closing the window or pressing Stop drops the request: the test run and the AI's turn end with it.
+      const signal = abortOnClose(res);
 
       const agentSend = async (prompt: string) => {
         if (sessionId) {
@@ -512,10 +573,12 @@ export class StudioServer {
             agent: session.agentType || 'claude-code',
             cwd: session.cwd || ws.rootPath,
             text: prompt,
+            ...roomChoices(req.body),
           });
           // Wait for chat to finish running
-          while (this.chats.snapshot(sessionId).running) {
-            await new Promise(r => setTimeout(r, 800));
+          while (this.chats.isRunning(sessionId)) {
+            if (signal.aborted) { this.chats.cancel(sessionId); break; }
+            await new Promise(r => setTimeout(r, 500));
           }
         } else {
           throw new Error(tr("กรุณาระบุ sessionId ของ Agent สำหรับการแก้ไขโค้ด"));
@@ -527,6 +590,7 @@ export class StudioServer {
           cwd: ws.rootPath,
           command,
           maxAttempts,
+          signal,
           agentSend,
         });
         res.json(result);
@@ -575,6 +639,7 @@ export class StudioServer {
           agent: session.agentType || 'claude-code',
           cwd: session.cwd || ws.rootPath,
           text: prompt,
+          ...roomChoices(req.body),
         });
         res.json({ success: true, promptSent: true });
       } catch (error: any) {
@@ -592,6 +657,8 @@ export class StudioServer {
         res.setHeader('Content-Type', file.contentType);
         res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox; style-src 'unsafe-inline'");
         res.setHeader('Cache-Control', 'no-store');
+        // A picture may hold scripts; opened as a page of its own it must not run them here.
+        if (file.contentType === 'image/svg+xml') res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
         if (file.file) return res.sendFile(file.file, { headers: { 'Content-Type': file.contentType }, dotfiles: 'allow' });
         res.send(file.content);
       } catch (error) {
@@ -605,7 +672,9 @@ export class StudioServer {
       const requested = String(req.body?.path || '');
       if (!requested || !path.isAbsolute(requested) || /[\u0000-\u001f]/.test(requested)) return res.status(400).json({ error: tr("ที่อยู่ไฟล์ไม่ถูกต้อง") });
       try {
+        if (isNetworkPath(requested) && req.body.confirmed !== true) return res.status(403).json({ error: tr("ไฟล์นี้อยู่บนเครื่องอื่นในเครือข่าย เปิดจาก Preview เพื่อยืนยันก่อน") });
         const real = await fs.promises.realpath(requested);
+        if (isNetworkPath(requested)) allowedOutside.add(path.resolve(requested));
         if (!(await fs.promises.stat(real)).isFile()) return res.status(400).json({ error: tr("กรุณาเลือกไฟล์ ไม่ใช่โฟลเดอร์") });
         allowedOutside.add(real);
         res.json({ ok: true });
@@ -661,7 +730,8 @@ export class StudioServer {
       if (!ws) return res.status(404).json({ error: tr("ไม่พบโปรเจกต์") });
       try {
         const query = typeof req.query.query === 'string' ? req.query.query : '';
-        res.json(await listProjectFiles(ws.rootPath, query));
+        const limit = Math.min(MAX_FILES, Number(req.query.limit) || 60);
+        res.json(await listProjectFiles(ws.rootPath, query, limit));
       } catch (error) {
         res.status(400).json({ error: (error as Error).message });
       }
@@ -756,9 +826,7 @@ export class StudioServer {
       const id = String(req.params.id);
       if (!VERSIONED_CLIS.includes(id)) return res.status(404).json({ error: tr("ไม่รู้จัก CLI นี้") });
       try {
-        const inUse = (cli: string) =>
-          this.terminalManager.listSessions().some((s) => s.agentType === cli && ["running", "stopping"].includes(s.status)) || this.agentRuns.usesCli(cli);
-        res.json(this.versions.startUpdate(id, inUse));
+        res.json(this.versions.startUpdate(id, (cli) => this.cliInUse(cli)));
       } catch (err: any) {
         res.status(409).json({ error: err.message });
       }
@@ -850,11 +918,17 @@ export class StudioServer {
     );
     this.app.patch("/api/workspaces/:wsId", (req, res) => {
       try {
+        const oldRoot = this.workspaceRegistry.getWorkspace(String(req.params.wsId))?.rootPath;
         const result = this.workspaceRegistry.updateWorkspace(
           String(req.params.wsId),
           { name: req.body.name, rootPath: req.body.rootPath, instructions: req.body.instructions, pinnedFiles: req.body.pinnedFiles, favorite: req.body.favorite },
         );
         if (!result) return res.status(404).json({ error: tr("ไม่พบโปรเจกต์") });
+        // The old folder was moved or renamed: the project's rooms work in the new one from now on.
+        if (oldRoot && oldRoot !== result.rootPath && !isFolder(oldRoot)) {
+          this.terminalManager.moveSessions(result.id, oldRoot, result.rootPath);
+          this.saveSessions();
+        }
         res.json(result);
       } catch (err: any) {
         res.status(400).json({ error: err.message });
@@ -863,7 +937,8 @@ export class StudioServer {
     this.app.delete("/api/workspaces/:wsId", (req, res) => {
       const id = String(req.params.wsId);
       for (const s of this.terminalManager.listSessions())
-        if (s.wsId === id) this.terminalManager.killSession(s.id);
+        if (s.wsId === id) this.closeSession(s.id);
+      this.saveSessions();
       for (const r of this.agentRuns.list(id))
         if (r.status === "running") this.agentRuns.cancel(r.id);
       res.json({ success: this.workspaceRegistry.deleteWorkspace(id) });
@@ -904,6 +979,8 @@ export class StudioServer {
         status: "ok",
         time: Date.now(),
         pty: this.terminalManager.ptyAvailable,
+        // Saved data that was damaged and had to be restored or started again.
+        warnings: this.storageWarnings(),
       });
     });
 
@@ -1022,17 +1099,9 @@ export class StudioServer {
           : undefined;
         if (wsId && !workspace)
           return res.status(404).json({ error: tr("ไม่พบโปรเจกต์") });
-        const workingDir =
-          cwd ||
-          (workspace?.rootPath && fs.existsSync(workspace.rootPath)
-            ? workspace.rootPath
-            : undefined);
-
-        if (
-          workingDir &&
-          (!fs.existsSync(workingDir) || !fs.statSync(workingDir).isDirectory())
-        )
-          return res.status(400).json({ error: tr("ไม่พบโฟลเดอร์ทำงาน") });
+        // A project whose folder is gone must never fall back to another folder: the AI would work there.
+        const workingDir = cwd || workspace?.rootPath;
+        if (workingDir && !isFolder(workingDir)) return res.status(400).json({ error: folderGone(workingDir) });
         const accountId = accounts.resolve(typeof agentType === "string" ? agentType : "terminal", req.body.accountId);
         const accountEnv = accounts.environment(agentType || "terminal", accountId);
         // Skip the CLI's "trust this folder?" prompt for the user's own project folder.
@@ -1094,11 +1163,7 @@ export class StudioServer {
     });
 
     this.app.post("/api/terminals/:id/kill", (req: Request, res: Response) => {
-      const id = String(req.params.id);
-      // Closing deletes the session: its saved entry and its chat history go too.
-      const killed = this.terminalManager.killSession(id);
-      this.chats.drop(id);
-      this.views.delete(id);
+      const killed = this.closeSession(String(req.params.id));
       this.saveSessions();
       res.json({ success: killed });
     });
@@ -1243,6 +1308,7 @@ export class StudioServer {
       const attachments = files.filter((f): f is string => typeof f === "string" && path.isAbsolute(f) && fs.existsSync(f));
       try {
         if (typeof req.body?.text !== "string" || !req.body.text.trim()) throw new Error(tr("กรุณาพิมพ์ข้อความ"));
+        if (!isFolder(session.cwd)) throw new Error(folderGone(session.cwd));
         const chosen = this.sessionModel(agent,
           req.body.model === undefined ? session.restart?.model || (agent === "opencode" ? session.restart?.openCodeModel : "") : req.body.model,
           req.body.effort === undefined ? session.restart?.effort : req.body.effort);
@@ -1550,6 +1616,8 @@ export class StudioServer {
         setBrowserBase(`http://127.0.0.1:${this.port}`);
         this.loadSessions();
         this.restoreSessions();
+        try { this.workspaceRegistry.dropMisplacedDefault([...this.terminalManager.records().map((r) => r.options.wsId), ...this.agentRuns.projectIds()]); }
+        catch { /* the list could not be saved: keep it as it is and start anyway */ }
         // A terminal's conversation id is only known once its CLI has written it: save now and then.
         this.saveTimer = setInterval(() => this.saveSessions(), 60_000);
         this.saveTimer.unref();
@@ -1595,6 +1663,9 @@ export class StudioServer {
     return new Promise((resolve, reject) => {
       clearInterval(this.saveTimer);
       this.saveSessions();
+      // Turns cancelled below still report back, after killAll() has emptied the room list:
+      // saving then would write "no rooms" over the list just saved.
+      this.sessionsLoaded = false;
       this.agentRuns.stop();
       void closeExternal();
       this.chats.stopAll();

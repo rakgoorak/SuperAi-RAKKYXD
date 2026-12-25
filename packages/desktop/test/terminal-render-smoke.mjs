@@ -10,7 +10,9 @@ const require = createRequire(import.meta.url);
 const output = path.resolve('output/playwright/terminal-render');
 await fs.mkdir(output, { recursive: true });
 const data = await fs.mkdtemp(path.join(output, 'profile-'));
-const vite = await createServer({ configFile: false, css: { postcss: { plugins: [require('tailwindcss')({ content: [path.resolve('packages/studio/client/src/**/*.{ts,tsx}')]}), require('autoprefixer')()] } }, root: path.resolve('packages/studio/client'), server: { port: 0, host: '127.0.0.1' } });
+const vite = await createServer({ configFile: false,
+  // Made by the client's own build; a terminal does not need it.
+  plugins: [{ name: 'no-artifacts', resolveId: id => id === 'virtual:artifact-react-runtime' ? '\0' + id : null, load: id => id === '\0virtual:artifact-react-runtime' ? 'export default ""' : null }], css: { postcss: { plugins: [require('tailwindcss')({ content: [path.resolve('packages/studio/client/src/**/*.{ts,tsx}')]}), require('autoprefixer')()] } }, root: path.resolve('packages/studio/client'), server: { port: 0, host: '127.0.0.1' } });
 await vite.listen();
 const wss = new WebSocketServer({ noServer: true });
 vite.httpServer.on('upgrade', (req, socket, head) => {
@@ -27,7 +29,8 @@ try {
 app = await electron.launch({ executablePath: require('electron'), args: [path.resolve('packages/desktop/test/terminal-render-main.mjs')],
   env: { SUPERAI_LANG: 'th', ...process.env, SUPERAI_RENDER_DATA: data, SUPERAI_DATA_DIR: data, SUPERAI_RENDER_URL: `${vite.resolvedUrls.local[0]}test/terminal-render.html` }, timeout: 60000 });
   const page = await app.firstWindow();
-  await page.waitForSelector('.xterm-rows');
+  // Vite prepares its packages the first time, which takes a while on a busy computer.
+  await page.waitForSelector('.xterm-rows', { timeout: 90000 });
   await page.waitForFunction(() => document.fonts.status === 'loaded');
   for (let i = 0; i < 100 && !socket; i++) await new Promise(r => setTimeout(r, 50));
   assert.ok(socket, 'terminal must connect to CLI stream');

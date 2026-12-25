@@ -1,12 +1,11 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { cliEnv } from './CliCatalog.js';
 import { replyLanguageRule, tr } from './i18n.js';
-
-const execAsync = promisify(execFile);
+import { onEnded } from './ProcessEnd.js';
+import { systemProgram } from './SystemPrograms.js';
 
 export interface VerificationResult {
   passed: boolean;
@@ -15,6 +14,8 @@ export interface VerificationResult {
   output: string;
   failureSummary: string;
   durationMs: number;
+  /** Not finished, so neither passed nor failed: it ran too long, or the user stopped it. */
+  stopped?: 'timeout' | 'cancelled';
 }
 
 export interface SelfHealAttempt {
@@ -100,50 +101,63 @@ export function extractFailureSummary(rawOutput: string, maxChars = 3500): strin
   return combined.length > maxChars ? combined.slice(0, maxChars) + '\n... [truncated]' : combined;
 }
 
+/** A test run may take this long (real suites often need several minutes). */
+const VERIFY_LIMIT = 15 * 60_000;
+const MAX_OUTPUT = 4 * 1024 * 1024;
+
+/** End a command and everything it started: a test runner's workers outlive the shell otherwise. */
+function killTree(child: ChildProcess) {
+  if (!child.pid || child.exitCode !== null) return;
+  if (process.platform === 'win32') {
+    execFile(systemProgram('taskkill'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 }, (error) => { if (error) child.kill(); });
+  } else {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+  }
+}
+
 export class SelfHealingManager {
   /**
    * Run the test/build command once and return structured results.
    */
-  async runVerification(cwd: string, customCommand?: string, timeoutMs = 90000): Promise<VerificationResult> {
+  async runVerification(cwd: string, customCommand?: string, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<VerificationResult> {
     const command = (customCommand || await detectVerificationCommand(cwd)).trim();
     const isWindows = process.platform === 'win32';
-    const shell = isWindows ? 'cmd.exe' : 'sh';
-    const shellArgs = isWindows ? ['/d', '/s', '/c', command] : ['-c', command];
+    const shell = isWindows ? systemProgram('cmd') : '/bin/sh';
+    // cmd.exe gets the line exactly as typed (its own quoting rules), hence verbatim arguments.
+    const shellArgs = isWindows ? ['/d', '/s', '/c', `"${command}"`] : ['-c', command];
+    const startTime = Date.now(), timeoutMs = options.timeoutMs ?? VERIFY_LIMIT;
 
-    const startTime = Date.now();
-    try {
-      const { stdout, stderr } = await execAsync(shell, shellArgs, {
+    return new Promise((resolve) => {
+      let output = '', stopped: VerificationResult['stopped'], done = false;
+      const finish = (exitCode: number, problem = '') => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        options.signal?.removeEventListener('abort', cancel);
+        const text = `${output}${problem ? `\n${problem}` : ''}`.trim();
+        const passed = exitCode === 0 && !stopped;
+        resolve({ passed, exitCode, command, output: text, failureSummary: passed || stopped ? '' : extractFailureSummary(text), durationMs: Date.now() - startTime, ...(stopped ? { stopped } : {}) });
+      };
+      const child = spawn(shell, shellArgs, {
         cwd,
         env: { ...process.env, ...cliEnv(), CI: '1', FORCE_COLOR: '0' },
-        timeout: timeoutMs,
-        maxBuffer: 4 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        windowsVerbatimArguments: isWindows,
+        detached: !isWindows,
       });
-
-      const combined = (stdout + '\n' + stderr).trim();
-      return {
-        passed: true,
-        exitCode: 0,
-        command,
-        output: combined,
-        failureSummary: '',
-        durationMs: Date.now() - startTime,
-      };
-    } catch (err: any) {
-      const stdout = err.stdout ? String(err.stdout) : '';
-      const stderr = err.stderr ? String(err.stderr) : '';
-      const combined = (stdout + '\n' + stderr + '\n' + (err.message || '')).trim();
-      const exitCode = typeof err.code === 'number' ? err.code : 1;
-
-      return {
-        passed: false,
-        exitCode,
-        command,
-        output: combined,
-        failureSummary: extractFailureSummary(combined),
-        durationMs: Date.now() - startTime,
-      };
-    }
+      const stop = (reason: NonNullable<VerificationResult['stopped']>) => { stopped ??= reason; killTree(child); };
+      const cancel = () => stop('cancelled');
+      const timer = setTimeout(() => stop('timeout'), timeoutMs);
+      // Only the end is kept of a very long output: that is where the failures are.
+      const collect = (chunk: Buffer) => { output += chunk.toString('utf8'); if (output.length > MAX_OUTPUT) output = output.slice(-MAX_OUTPUT / 2); };
+      child.stdout.on('data', collect);
+      child.stderr.on('data', collect);
+      child.on('error', (error) => finish(1, error.message));
+      onEnded(child, (code) => finish(code ?? 1), 1500);
+      options.signal?.addEventListener('abort', cancel);
+      if (options.signal?.aborted) cancel();
+    });
   }
 
   /**
@@ -153,6 +167,7 @@ export class SelfHealingManager {
     cwd: string;
     command?: string;
     maxAttempts?: number;
+    signal?: AbortSignal;
     agentSend: (prompt: string) => Promise<void>;
     onProgress?: (attempt: number, max: number, stage: string, detail?: string) => void;
   }): Promise<SelfHealResult> {
@@ -162,7 +177,21 @@ export class SelfHealingManager {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       options.onProgress?.(attempt, maxAttempts, 'testing', tr`กำลังรันคำสั่งตรวจสอบ: ${command}`);
-      const verification = await this.runVerification(options.cwd, command);
+      const verification = await this.runVerification(options.cwd, command, { signal: options.signal });
+
+      // A run that did not finish says nothing about the code: never let the AI "fix" it.
+      if (verification.stopped) {
+        attempts.push({ attempt, verification });
+        return {
+          success: false,
+          command,
+          totalAttempts: attempt,
+          attempts,
+          error: verification.stopped === 'timeout'
+            ? tr`คำสั่ง ${command} ทำงานเกิน ${VERIFY_LIMIT / 60_000} นาทีจึงถูกหยุด ยังไม่รู้ว่าผ่านหรือไม่ผ่าน ลองใช้คำสั่งทดสอบที่สั้นกว่านี้`
+            : tr("หยุดตามที่คุณสั่งแล้ว"),
+        };
+      }
 
       if (verification.passed) {
         attempts.push({ attempt, verification });
@@ -192,6 +221,7 @@ export class SelfHealingManager {
         options.onProgress?.(attempt, maxAttempts, 'fixing', tr`พบข้อผิดพลาด - กำลังส่งผลให้ AI แก้ไขไฟล์ (รอบ ${attempt}/${maxAttempts})`);
         try {
           await options.agentSend(fixPrompt);
+          if (options.signal?.aborted) return { success: false, command, totalAttempts: attempt, attempts, error: tr("หยุดตามที่คุณสั่งแล้ว") };
         } catch (error: any) {
           return {
             success: false,

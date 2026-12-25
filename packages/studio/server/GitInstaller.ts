@@ -93,26 +93,15 @@ export async function installPortableGit(options: { onLog?: (msg: string) => voi
       if (Date.now() - last > 1000) { last = Date.now(); onLog(tr`ดาวน์โหลด Git: ${(received / 1048576).toFixed(1)}MB / ${total ? (total / 1048576).toFixed(1) : '?'}MB`); }
     });
     await pipeline(body, fs.createWriteStream(archive));
-    if (asset.sha256) {
-      const actual = sha.digest('hex');
-      if (actual.toLowerCase() !== asset.sha256.toLowerCase()) throw new Error(tr("ไฟล์ Git ไม่สมบูรณ์ (SHA256 ไม่ตรง) กรุณาลองใหม่"));
-      onLog(tr("ตรวจ SHA256 ถูกต้อง"));
-    } else {
-      onLog(tr("ตรวจความสมบูรณ์ของไฟล์ดาวน์โหลด..."));
-      try {
-        const checkRes = await fetch(`${asset.url}.sha256`, { signal: AbortSignal.timeout(5000) });
-        if (checkRes.ok) {
-          const expected = (await checkRes.text()).trim().split(/\s+/)[0]?.toLowerCase();
-          if (expected && expected.length === 64) {
-            const actual = sha.digest('hex').toLowerCase();
-            if (actual !== expected) throw new Error(tr("ไฟล์ Git ไม่สมบูรณ์ (SHA256 ไม่ตรง) กรุณาลองใหม่"));
-            onLog(tr("ตรวจ SHA256 จาก checksum asset ถูกต้อง"));
-          }
-        }
-      } catch (err: any) {
-        if (err.message?.includes('SHA256')) throw err;
-      }
+    let expected = asset.sha256?.toLowerCase();
+    if (!expected) {
+      const listed = await fetch(`${asset.url}.sha256`, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+      expected = listed?.ok ? /^[a-f0-9]{64}\b/i.exec((await listed.text()).trim())?.[0].toLowerCase() : undefined;
     }
+    // The archive is a program: without a checksum to compare with, it is never started.
+    if (!expected) throw new Error(tr("ไม่พบ SHA256 ของไฟล์ Git จึงไม่ติดตั้งให้เพื่อความปลอดภัย กรุณาลองใหม่ภายหลัง หรือติดตั้งจาก git-scm.com"));
+    if (sha.digest('hex') !== expected) throw new Error(tr("ไฟล์ Git ไม่สมบูรณ์ (SHA256 ไม่ตรง) กรุณาลองใหม่"));
+    onLog(tr("ตรวจ SHA256 ถูกต้อง"));
     onLog(tr("กำลังแตกไฟล์ Git..."));
     const extracted = path.join(staging, 'git');
     // 7-Zip self-extractor: -o target, -y no prompts.

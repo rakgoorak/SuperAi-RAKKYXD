@@ -142,7 +142,7 @@ try {
   await page
     .getByRole("button", { name: "บันทึกโปรเจกต์", exact: true })
     .click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.locator(".dialog").waitFor({ state: "hidden" }); // The packaged app may still ask about counting users.
   assert.ok(
     (await request("/api/workspaces")).body.some(
       (w) => w.name === "โปรเจกต์ทดสอบ",

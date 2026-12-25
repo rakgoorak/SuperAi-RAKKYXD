@@ -4,6 +4,8 @@ import { ToolDefinition } from '../tools/BaseTool.js';
 
 export interface OpenAiCompatibleProviderOptions {
   providerId?: 'deepseek' | 'groq' | 'openrouter' | 'openai' | string;
+  /** What the user calls it, for messages; the id when left out. */
+  name?: string;
   apiKey?: string;
   baseURL?: string;
   model?: string;
@@ -78,6 +80,17 @@ function getEnvKeyName(providerId?: string): string {
     default:
       return 'OPENAI_API_KEY';
   }
+}
+
+/** A refused or failed request. `status` is the HTTP status, 0 when the provider was not reached. */
+export class ProviderRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly detail = '') { super(message); }
+}
+
+/** The provider's own words in an error answer: "model not found" helps, "request failed" does not. */
+function errorDetail(body: unknown): string {
+  const value = body as any, found = value?.error?.message ?? value?.error ?? value?.message ?? value?.detail ?? value;
+  return (typeof found === 'string' ? found : found ? JSON.stringify(found) : '').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
 async function* readSseLines(response: Response): AsyncGenerator<string, void, unknown> {
@@ -158,7 +171,7 @@ export class OpenAiCompatibleProvider extends BaseProvider {
   constructor(options: OpenAiCompatibleProviderOptions = {}) {
     super();
     this.providerId = options.providerId || 'openai_compatible';
-    this.name = this.providerId;
+    this.name = options.name || this.providerId;
     this.baseURL = options.baseURL || getDefaultBaseURL(options.providerId);
     this.model = options.model || getDefaultModel(options.providerId);
     this.apiKey = resolveApiKey(options);
@@ -178,22 +191,16 @@ export class OpenAiCompatibleProvider extends BaseProvider {
       'Content-Type': 'application/json',
       ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
     };
-    if (this.name === 'openrouter' || this.baseURL.includes('openrouter.ai')) {
+    if (this.providerId === 'openrouter' || this.baseURL.includes('openrouter.ai')) {
       headers['HTTP-Referer'] = 'https://superai.app';
       headers['X-Title'] = 'SuperAi';
     }
     return headers;
   }
 
-  async generate(messages: LLMMessage[], tools?: ToolDefinition[]): Promise<LLMResponse> {
-    if (!this.apiKey && !this.allowUnauthenticated && !this.isLocal()) {
-      return {
-        text: `[${this.name}]: apiKey not set for ${this.model}. Please configure ${getEnvKeyName(this.providerId)}.`,
-      };
-    }
-
+  private requestBody(messages: LLMMessage[], tools?: ToolDefinition[]): Record<string, any> {
     const formattedTools = this.formatToolsForOpenAI(tools);
-    const body: Record<string, any> = {
+    return {
       model: this.model,
       messages: messages.map((m) => ({
         role: m.role,
@@ -205,68 +212,77 @@ export class OpenAiCompatibleProvider extends BaseProvider {
           function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
         })),
       })),
+      ...(this.temperature !== undefined ? { temperature: this.temperature } : {}),
+      ...(this.maxTokens !== undefined ? { max_tokens: this.maxTokens } : {}),
+      ...(formattedTools?.length ? { tools: formattedTools } : {}),
     };
-    if (this.temperature !== undefined) body.temperature = this.temperature;
-    if (this.maxTokens !== undefined) body.max_tokens = this.maxTokens;
-    if (formattedTools && formattedTools.length > 0) {
-      body.tools = formattedTools;
+  }
+
+  private async post(body: Record<string, any>): Promise<Response> {
+    const endpoint = `${this.baseURL.replace(/\/+$/, '')}/chat/completions`;
+    if (this.apiKey && !this.isLocal()) credentialEndpoint(endpoint, this.approvedOrigins);
+    const res = await fetch(endpoint, {
+      signal: this.signal,
+      method: 'POST',
+      redirect: 'error',
+      headers: this.getRequestHeaders(),
+      body: JSON.stringify(body),
+    }).catch((error: Error) => {
+      if (this.signal?.aborted) throw error;
+      throw new ProviderRequestError(`${this.name} API error: not reachable`, 0);
+    });
+    if (res.ok) return res;
+    const text = await res.text().catch(() => '');
+    let parsed: unknown = text;
+    try { parsed = JSON.parse(text); } catch { if (/^\s*</.test(text)) parsed = ''; } // an HTML error page says nothing useful
+    const detail = redactCredential(errorDetail(parsed), this.apiKey);
+    // Older servers refuse the option that asks for token counts: the answer matters more.
+    if (body.stream_options && [400, 422].includes(res.status) && /stream_options|include_usage/i.test(detail)) {
+      const { stream_options: _left, ...rest } = body;
+      return this.post(rest);
+    }
+    throw new ProviderRequestError(`${this.name} API error (${res.status}): ${detail || 'request failed'}`, res.status, detail);
+  }
+
+  private failed(err: any): LLMResponse {
+    if (this.throwErrors) {
+      if (err instanceof ProviderRequestError) throw err;
+      throw new Error(redactCredential(String(err?.message || 'API request failed'), this.apiKey));
+    }
+    return { text: `Error calling ${this.name} API; check credentials and the approved endpoint.` };
+  }
+
+  /** A whole answer in one piece, as sent without streaming. */
+  private completeAnswer(raw: any): LLMResponse {
+    const data = redactCredential(raw, this.apiKey);
+    const message = data.choices?.[0]?.message;
+    const toolCalls: ToolCall[] = (message?.tool_calls || []).map((tc: any) => {
+      let args = {};
+      try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* the tool says what is missing */ }
+      return { id: tc.id, name: tc.function.name, arguments: redactCredential(args, this.apiKey) };
+    });
+    return {
+      text: message?.content || message?.reasoning_content || '',
+      toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+      usage: data.usage ? {
+        promptTokens: data.usage.prompt_tokens,
+        completionTokens: data.usage.completion_tokens,
+        totalTokens: data.usage.total_tokens,
+      } : undefined,
+    };
+  }
+
+  async generate(messages: LLMMessage[], tools?: ToolDefinition[]): Promise<LLMResponse> {
+    if (!this.apiKey && !this.allowUnauthenticated && !this.isLocal()) {
+      return {
+        text: `[${this.name}]: apiKey not set for ${this.model}. Please configure ${getEnvKeyName(this.providerId)}.`,
+      };
     }
 
     try {
-      const endpoint = `${this.baseURL.replace(/\/+$/, '')}/chat/completions`;
-      if (this.apiKey && !this.isLocal()) {
-        credentialEndpoint(endpoint, this.approvedOrigins);
-      }
-
-      const res = await fetch(endpoint, {
-        signal: this.signal,
-        method: 'POST',
-        redirect: 'error',
-        headers: this.getRequestHeaders(),
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        throw new Error(`${this.name} API error (${res.status}): request failed`);
-      }
-
-      const data = redactCredential(await res.json(), this.apiKey);
-      const choice = data.choices?.[0];
-      const message = choice?.message;
-
-      const toolCalls: ToolCall[] = [];
-      if (message?.tool_calls) {
-        for (const tc of message.tool_calls) {
-          try {
-            toolCalls.push({
-              id: tc.id,
-              name: tc.function.name,
-              arguments: redactCredential(JSON.parse(tc.function.arguments || '{}'), this.apiKey),
-            });
-          } catch {
-            toolCalls.push({
-              id: tc.id,
-              name: tc.function.name,
-              arguments: {},
-            });
-          }
-        }
-      }
-
-      return {
-        text: message?.content || '',
-        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-        usage: data.usage ? {
-          promptTokens: data.usage.prompt_tokens,
-          completionTokens: data.usage.completion_tokens,
-          totalTokens: data.usage.total_tokens,
-        } : undefined,
-      };
+      return this.completeAnswer(await (await this.post(this.requestBody(messages, tools))).json());
     } catch (err: any) {
-      if (this.throwErrors) throw new Error(redactCredential(String(err?.message || 'API request failed'), this.apiKey));
-      return {
-        text: `Error calling ${this.name} API; check credentials and the approved endpoint.`,
-      };
+      return this.failed(err);
     }
   }
 
@@ -283,46 +299,18 @@ export class OpenAiCompatibleProvider extends BaseProvider {
       return res;
     }
 
-    const formattedTools = this.formatToolsForOpenAI(tools);
-    const body: Record<string, any> = {
-      model: this.model,
-      messages: messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        tool_call_id: m.toolCallId,
-        tool_calls: m.toolCalls?.map((tc) => ({
-          id: tc.id,
-          type: 'function',
-          function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
-        })),
-      })),
-      stream: true,
-      stream_options: { include_usage: true },
-    };
-    if (this.temperature !== undefined) body.temperature = this.temperature;
-    if (this.maxTokens !== undefined) body.max_tokens = this.maxTokens;
-    if (formattedTools && formattedTools.length > 0) {
-      body.tools = formattedTools;
-    }
-
     try {
-      const endpoint = `${this.baseURL.replace(/\/+$/, '')}/chat/completions`;
-      if (this.apiKey && !this.isLocal()) {
-        credentialEndpoint(endpoint, this.approvedOrigins);
+      const res = await this.post({ ...this.requestBody(messages, tools), stream: true, stream_options: { include_usage: true } });
+      // Some servers ignore "stream" and answer in one piece.
+      if (/^application\/json/i.test(res.headers?.get?.('content-type') || '')) {
+        const data: any = await res.json();
+        if (data?.error) throw new ProviderRequestError(`${this.name} API error: ${redactCredential(errorDetail(data), this.apiKey)}`, res.status, redactCredential(errorDetail(data), this.apiKey));
+        const answer = this.completeAnswer(data);
+        if (answer.text) onChunk(answer.text);
+        return answer;
       }
 
-      const res = await fetch(endpoint, {
-        signal: this.signal,
-        method: 'POST',
-        redirect: 'error',
-        headers: this.getRequestHeaders(),
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        throw new Error(`${this.name} API error (${res.status}): request failed`);
-      }
-
+      let reasoning = '';
       let fullText = '';
       const toolCallsMap: Record<number, { id: string; name: string; arguments: string }> = {};
       let usage: LLMResponse['usage'];
@@ -333,44 +321,46 @@ export class OpenAiCompatibleProvider extends BaseProvider {
         const payload = trimmed.slice(5).trim();
         if (payload === '[DONE]') break;
 
-        try {
-          const json = JSON.parse(payload);
-          const choice = json.choices?.[0];
-          const delta = choice?.delta;
-          const content = delta?.content ?? delta?.reasoning_content;
+        let json: any;
+        try { json = JSON.parse(payload); } catch { continue; } // ignore malformed SSE lines
+        // A failure after the answer began (quota, overload) arrives in the stream itself.
+        if (json?.error) {
+          const detail = redactCredential(errorDetail(json), this.apiKey);
+          throw new ProviderRequestError(`${this.name} API error: ${detail || 'request failed'}`, Number(json.error?.code) || res.status, detail);
+        }
+        const delta = json?.choices?.[0]?.delta;
+        const content = delta?.content;
+        if (typeof delta?.reasoning_content === 'string') reasoning += delta.reasoning_content;
 
-          if (typeof content === 'string' && content.length > 0) {
-            const clean = redactCredential(content, this.apiKey);
-            fullText += clean;
-            onChunk(clean);
-          }
+        if (typeof content === 'string' && content.length > 0) {
+          const clean = redactCredential(content, this.apiKey);
+          fullText += clean;
+          onChunk(clean);
+        }
 
-          if (Array.isArray(delta?.tool_calls)) {
-            for (const tc of delta.tool_calls) {
-              const idx = tc.index ?? 0;
-              if (!toolCallsMap[idx]) {
-                toolCallsMap[idx] = {
-                  id: tc.id || '',
-                  name: tc.function?.name || '',
-                  arguments: tc.function?.arguments || '',
-                };
-              } else {
-                if (tc.id) toolCallsMap[idx].id += tc.id;
-                if (tc.function?.name) toolCallsMap[idx].name += tc.function.name;
-                if (tc.function?.arguments) toolCallsMap[idx].arguments += tc.function.arguments;
-              }
+        if (Array.isArray(delta?.tool_calls)) {
+          for (const tc of delta.tool_calls) {
+            const idx = tc.index ?? 0;
+            if (!toolCallsMap[idx]) {
+              toolCallsMap[idx] = {
+                id: tc.id || '',
+                name: tc.function?.name || '',
+                arguments: tc.function?.arguments || '',
+              };
+            } else {
+              if (tc.id) toolCallsMap[idx].id += tc.id;
+              if (tc.function?.name) toolCallsMap[idx].name += tc.function.name;
+              if (tc.function?.arguments) toolCallsMap[idx].arguments += tc.function.arguments;
             }
           }
+        }
 
-          if (json.usage) {
-            usage = {
-              promptTokens: json.usage.prompt_tokens,
-              completionTokens: json.usage.completion_tokens,
-              totalTokens: json.usage.total_tokens,
-            };
-          }
-        } catch {
-          // ignore malformed SSE lines
+        if (json?.usage) {
+          usage = {
+            promptTokens: json.usage.prompt_tokens,
+            completionTokens: json.usage.completion_tokens,
+            totalTokens: json.usage.total_tokens,
+          };
         }
       }
 
@@ -389,16 +379,18 @@ export class OpenAiCompatibleProvider extends BaseProvider {
         });
       }
 
+      // Thinking is not the answer, unless the model sent nothing else.
+      if (!fullText && !toolCalls.length && reasoning) {
+        fullText = redactCredential(reasoning, this.apiKey);
+        onChunk(fullText);
+      }
       return {
         text: fullText,
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
         usage,
       };
     } catch (err: any) {
-      if (this.throwErrors) throw new Error(redactCredential(String(err?.message || 'API request failed'), this.apiKey));
-      return {
-        text: `Error calling ${this.name} API; check credentials and the approved endpoint.`,
-      };
+      return this.failed(err);
     }
   }
 }

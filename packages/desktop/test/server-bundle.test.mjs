@@ -36,6 +36,18 @@ test("the bundled server is a few files and starts with its native terminal", as
   assert.equal((await api("/api/health")).pty, true);
 });
 
+test("every server file the desktop app opens by name is in the bundle", async () => {
+  const desktop = path.join(root, "packages", "desktop");
+  const names = new Set();
+  for (const file of await fs.readdir(desktop)) {
+    if (!file.endsWith(".mjs") || file.endsWith(".test.mjs")) continue;
+    for (const [, name] of (await fs.readFile(path.join(desktop, file), "utf8")).matchAll(/studio\/dist\/(\w+)\.js/g)) names.add(name);
+  }
+  assert.ok(names.has("StudioServer") && names.has("BrowserTools"));
+  for (const name of names) await load(name);
+  assert.equal(typeof (await load("BrowserTools")).isAppAddress, "function");
+});
+
 test("the desktop app follows the language the window tells the server", async () => {
   const { serverLocale, tr } = await load("i18n");
   const text = "ไม่พบไฟล์นี้แล้ว";

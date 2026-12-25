@@ -19,6 +19,8 @@ const UNINSTALLER = `Uninstall ${APPID}.exe`;
 const MARKER = ".superai-install";
 // Tests point these somewhere harmless instead of the real registry and Start menu.
 const REGKEY = process.env.SUPERAI_INSTALL_REGKEY || `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${APPID}`;
+// Full path: the installer runs from Downloads, where Windows would try a planted reg.exe first.
+const REG = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe");
 const SHORTCUT_DIR = process.env.SUPERAI_INSTALL_SHORTCUT_DIR || "";
 // The app's anonymous usage-count setting (see packages/desktop/usage.mjs); set from the installer.
 const USAGE_FILE = process.env.SUPERAI_INSTALL_USAGE_FILE || path.join(app.getPath("appData"), APPNAME, "usage.json");
@@ -61,7 +63,7 @@ const version = (() => {
 
 async function existingInstall() {
   try {
-    const { stdout } = await run("reg", ["query", REGKEY, "/v", "InstallLocation"], { windowsHide: true });
+    const { stdout } = await run(REG, ["query", REGKEY, "/v", "InstallLocation"], { windowsHide: true });
     const dir = /InstallLocation\s+REG_SZ\s+(.+)/.exec(stdout)?.[1]?.trim();
     return dir && fs.existsSync(path.join(dir, EXE)) ? dir : "";
   } catch {
@@ -159,7 +161,7 @@ async function register(dir, sizeKB) {
     ["EstimatedSize", "REG_DWORD", String(sizeKB)],
   ];
   for (const [name, type, data] of values)
-    await run("reg", ["add", REGKEY, "/v", name, "/t", type, "/d", data, "/f"], { windowsHide: true });
+    await run(REG, ["add", REGKEY, "/v", name, "/t", type, "/d", data, "/f"], { windowsHide: true });
 }
 
 let busy = false;

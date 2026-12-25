@@ -8,6 +8,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { pipeline } from "node:stream/promises";
 import { tr } from './i18n.mjs';
 
 export const RELEASES_REPO = process.env.SUPERAI_UPDATE_REPO || "rakgoorak/SuperAi-RAKKYXD-releases";
@@ -55,6 +56,13 @@ export function latestNotes(body) {
   return (end < 0 ? lines : lines.slice(0, end)).join("\n");
 }
 const stripMarkers = (body) => String(body || "").replace(/<!--\s*superai-update:[^>]*-->\s*/gi, "").trim();
+
+/** Write a download to a file, handing each part to `onChunk`. A full disk or a lost connection rejects. */
+export async function saveBody(body, file, onChunk) {
+  await pipeline(body, async function* (source) {
+    for await (const chunk of source) { onChunk(chunk); yield chunk; }
+  }, fs.createWriteStream(file));
+}
 
 export function parseChecksum(text, fileName) {
   for (const line of String(text).split(/\r?\n/)) {
@@ -185,18 +193,15 @@ export class Updater {
       if (!res.ok || !res.body) throw new Error(tr`ดาวน์โหลดไม่สำเร็จ (${res.status})`);
       const total = Number(res.headers.get("content-length")) || asset.size || 0;
       const hash = createHash("sha256");
-      const out = fs.createWriteStream(zipPath);
       let received = 0, lastReport = 0;
-      for await (const chunk of res.body) {
+      await saveBody(res.body, zipPath, (chunk) => {
         hash.update(chunk);
         received += chunk.length;
-        if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
         if (total && Date.now() - lastReport > 250) {
           lastReport = Date.now();
           this.set({ progress: Math.min(99, Math.round((received / total) * 100)) });
         }
-      }
-      await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+      });
       if (hash.digest("hex") !== expected) throw new Error(tr("ไฟล์ที่ดาวน์โหลดไม่ตรงกับ SHA-256 จึงยกเลิกการติดตั้ง"));
       this.set({ status: "extracting", progress: 100 });
       const extracted = path.join(work, "extracted");
@@ -283,7 +288,7 @@ export class Updater {
       const inner = `Start-Process -WindowStyle Hidden -FilePath powershell.exe -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',${q(`"${script}"`)})`;
       // Wait for the hand-off: quitting while the launcher is still starting would kill it too.
       // Not "detached": a console-less (DETACHED_PROCESS) launcher cannot start the installer.
-      const launcher = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", inner], { stdio: "ignore", windowsHide: true });
+      const launcher = spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", inner], { stdio: "ignore", windowsHide: true });
       const code = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(tr("เริ่มตัวติดตั้งไม่สำเร็จ (หมดเวลา) กรุณาลองใหม่"))), 20000);
         launcher.once("error", (e) => { clearTimeout(timer); reject(e); });

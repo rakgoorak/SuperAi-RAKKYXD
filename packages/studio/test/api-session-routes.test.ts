@@ -17,6 +17,7 @@ test('custom API connection opens, streams, follows up and restores in Terminal 
     assert.equal(req.url, '/v1/chat/completions');
     assert.equal(req.headers.authorization, 'Bearer test-custom-key');
     modelRequests.push(JSON.parse(body));
+    if (!modelRequests.at(-1).stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); return void res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] })); }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'API answer' } }] }) + '\n\ndata: [DONE]\n\n');
   });
@@ -51,6 +52,9 @@ test('custom API connection opens, streams, follows up and restores in Terminal 
     const raw = await fetch(base + `/api/terminals/${session.id}/view`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: 'terminal' }) });
     assert.equal(raw.status, 400);
     await server.stop(); server = new StudioServer(options); await server.start(); base = `http://127.0.0.1:${server.getPort()}`;
+    // "Test" asks the model itself: many of these servers have no list of models.
+    await request(`/api/cloud-keys/${custom.id}/test`, {});
+    assert.equal(modelRequests.at(-1).model, 'test-model');
     assert.ok((await request('/api/terminals')).some((item: any) => item.id === session.id && item.view === 'chat'));
     assert.equal((await request(`/api/terminals/${session.id}/chat`)).items.filter((item: any) => item.kind === 'assistant').length, 2);
   } finally {

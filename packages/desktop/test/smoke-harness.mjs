@@ -31,9 +31,11 @@ export async function closeApp(app, steps) {
   if (!app) return;
   const proc = app.process();
   try {
-    await withTimeout(app.close(), 15000, 'app.close()');
+    // With the test tool attached, Electron takes several seconds to end on a busy computer.
+    await withTimeout(app.close(), 45000, 'app.close()');
   } catch (error) {
-    steps.log(`${error.message}; killing process tree`);
+    // An exit code here means the app itself is gone and a program it started still holds its output.
+    steps.log(`${error.message} (exit code ${proc.exitCode}); killing process tree`);
     try {
       if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
       else proc.kill('SIGKILL');

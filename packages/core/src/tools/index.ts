@@ -2,6 +2,7 @@ export * from './BaseTool.js';
 export * from './BashTool.js';
 export * from './FileTools.js';
 export * from './GitTool.js';
+export { programPath } from './programs.js';
 
 import { BashTool } from './BashTool.js';
 import {

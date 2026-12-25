@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitLookEnv, gitProgram } from './SafeGit.js';
 import { Seat, validateSeat } from './Providers.js';
 import { CliProvider } from './CliProvider.js';
 import { LocalProvider } from './AgentRunManager.js';
@@ -67,15 +67,15 @@ export class CrossReviewManager {
    * Retrieves the current git diff of working changes in the workspace.
    */
   async getWorkingDiff(cwd: string, targetFile?: string): Promise<{ diff: string; filesChanged: number }> {
-    const gitBin = findExecutable('git') || 'git';
     try {
+      const gitBin = gitProgram(), env = await gitLookEnv(cwd);
       const args = targetFile
         ? ['diff', '--no-ext-diff', '--no-textconv', 'HEAD', '--', targetFile]
         : ['diff', '--no-ext-diff', '--no-textconv', 'HEAD'];
 
       const { stdout } = await execAsync(gitBin, args, {
         cwd,
-        env: { ...process.env, ...cliEnv() },
+        env,
         timeout: 10000,
         maxBuffer: 4 * 1024 * 1024,
         windowsHide: true,
@@ -84,7 +84,7 @@ export class CrossReviewManager {
       let diff = stdout.trim();
       // If HEAD diff is empty, also check untracked / cached
       if (!diff) {
-        const cached = await execAsync(gitBin, ['diff', '--cached'], { cwd, timeout: 5000, windowsHide: true }).catch(() => ({ stdout: '' }));
+        const cached = await execAsync(gitBin, ['diff', '--no-ext-diff', '--no-textconv', '--cached'], { cwd, env, timeout: 5000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }).catch(() => ({ stdout: '' }));
         diff = cached.stdout.trim();
       }
 

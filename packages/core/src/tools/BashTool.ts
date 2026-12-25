@@ -1,5 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { BaseTool, ExecutionContext, ToolResult } from './BaseTool.js';
+import { programPath } from './programs.js';
 
 export interface BashArgs {
   command: string;
@@ -55,8 +56,9 @@ export class BashTool extends BaseTool {
       let stderr = '';
       let timedOut = false;
 
-      const shell = isWindows ? 'powershell.exe' : 'bash';
-      const shellArgs = isWindows ? ['-NoProfile', '-Command', command] : ['-c', command];
+      const shell = isWindows ? programPath('powershell') : 'bash';
+      // Windows PowerShell answers in the computer's old code page, which breaks Thai and other text.
+      const shellArgs = isWindows ? ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${command}`] : ['-c', command];
 
       const child = spawn(shell, shellArgs, {
         cwd,
@@ -64,7 +66,7 @@ export class BashTool extends BaseTool {
         windowsHide: true,
       });
       const stop = () => {
-        if(isWindows && child.pid)execFile('taskkill',['/PID',String(child.pid),'/T','/F'],{windowsHide:true},()=>{});
+        if(isWindows && child.pid)execFile(programPath('taskkill'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true},()=>{});
         else child.kill();
       };
       const onAbort = () => stop();
@@ -75,16 +77,15 @@ export class BashTool extends BaseTool {
         stop();
       }, timeoutMs);
 
-      child.stdout?.on('data', (data: Buffer) => {
-        const text = data.toString('utf-8');
+      // Decoded as a stream, so a letter split between two chunks stays whole.
+      child.stdout?.setEncoding('utf-8').on('data', (text: string) => {
         stdout += text;
         if (context.onStream) {
           context.onStream(text);
         }
       });
 
-      child.stderr?.on('data', (data: Buffer) => {
-        const text = data.toString('utf-8');
+      child.stderr?.setEncoding('utf-8').on('data', (text: string) => {
         stderr += text;
         if (context.onStream) {
           context.onStream(text);

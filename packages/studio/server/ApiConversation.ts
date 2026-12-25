@@ -2,12 +2,22 @@ import { createDefaultTools, type LLMProvider, type LLMMessage } from '@superai-
 import type { NewItem } from './CliChat.js';
 import { tr } from './i18n.js';
 
+/** What went wrong with the provider's request, in words the user can act on. */
+export function explainApiError(error: any, name: string): Error {
+  const detail = error?.detail ? ` · ${error.detail}` : '';
+  if (error?.status === 0) return new Error(tr`เชื่อมต่อ ${name} ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่`);
+  if (error?.status === 401) return new Error(tr`${name} ไม่ยอมรับ API Key นี้ ตรวจว่าคัดลอกครบและ key ยังไม่ถูกยกเลิก` + detail);
+  if (error?.status === 402 || error?.status === 429) return new Error(tr`${name} แจ้งว่าใช้ครบโควตาหรือเครดิตไม่พอ รอสักครู่หรือตรวจยอดกับผู้ให้บริการ` + detail);
+  if (error?.status === 404) return new Error(tr`${name} ไม่พบรุ่นหรือที่อยู่ API นี้ ตรวจชื่อโมเดลและ Base URL` + detail);
+  return error;
+}
+
 export async function runApiConversation(options: {
   provider: LLMProvider; cwd: string; signal: AbortSignal; prefix: string; permission: string;
   history: { kind: string; text?: string }[]; system?: string; onItem: (item: NewItem) => void;
 }) {
   const { provider, cwd, signal, prefix, onItem } = options;
-  const tools = createDefaultTools().filter(tool => options.permission === 'auto' ||
+  let tools = createDefaultTools().filter(tool => options.permission === 'auto' ||
     (options.permission === 'edit' ? tool.name !== 'bash' && tool.name !== 'git' : ['view_file', 'glob_search', 'grep_search'].includes(tool.name)));
   const messages: LLMMessage[] = [
     { role: 'system', content: `You are the assistant in SuperAi. Reply in the user's language. Use only the tools you actually have, and check results before reporting a task done.\n${options.system || ''}` },
@@ -18,10 +28,18 @@ export async function runApiConversation(options: {
   for (let step = 0; step < 20; step++) {
     signal.throwIfAborted();
     let text = '';
-    const response = await provider.stream(messages, chunk => {
+    const ask = () => provider.stream(messages, chunk => {
       text += chunk;
       emit({ id: `${prefix}-api-${step}`, kind: 'assistant', text });
     }, tools);
+    const response = await ask().catch((error: any) => {
+      // Many models only chat: asked again without tools they still answer.
+      const noTools = tools.length && !text && [400, 404, 422, 501].includes(error?.status) && /tool|function/i.test(error.detail || '');
+      if (!noTools || signal.aborted) throw explainApiError(error, provider.name);
+      tools = [];
+      emit({ id: `${prefix}-api-no-tools`, kind: 'notice', text: tr("รุ่นนี้ใช้เครื่องมือไม่ได้ จึงตอบเป็นข้อความอย่างเดียว อ่านหรือแก้ไฟล์ในโปรเจกต์ไม่ได้") });
+      return ask().catch((again: any) => { throw explainApiError(again, provider.name); });
+    });
     signal.throwIfAborted();
     if (response.text) emit({ id: `${prefix}-api-${step}`, kind: 'assistant', text: response.text });
     if (response.usage) emit({ id: `${prefix}-api-usage-${step}`, kind: 'notice', text: tr`Token จาก provider: input ${response.usage.promptTokens} · output ${response.usage.completionTokens}` });

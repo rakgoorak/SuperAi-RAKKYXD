@@ -145,3 +145,30 @@ test('createProvider instantiates deepseek, groq, and openrouter cleanly', () =>
   });
   assert.equal(custom.name, 'openai_compatible');
 });
+
+test('a custom endpoint: its own words on failure, no key in them, and answers from servers that differ from OpenAI', async (t) => {
+  const bodies: any[] = [];
+  let reply: (body: any) => Response = () => new Response('');
+  t.mock.method(globalThis, 'fetch', async (_url: any, init: any) => { const body = JSON.parse(init.body); bodies.push(body); return reply(body); });
+  const provider = new OpenAiCompatibleProvider({ providerId: 'custom-1', name: 'My API', baseURL: 'https://custom.example/v1', apiKey: 'secret-token-value', model: 'm',
+    approvedOrigins: ['https://custom.example'], throwErrors: true });
+  const ask = async () => { let text = ''; const answer = await provider.stream([{ role: 'user', content: 'hi' }], chunk => { text += chunk; }); assert.equal(text, answer.text); return answer.text; };
+  const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+  const sse = (...events: unknown[]) => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+
+  reply = () => json({ error: { message: 'The model m does not exist for secret-token-value' } }, 404);
+  await assert.rejects(ask(), (error: any) => error.status === 404 && /My API/.test(error.message) && /does not exist/.test(error.detail) && !/secret-token-value/.test(error.message + error.detail));
+  reply = () => new Response('<html>gateway</html>', { status: 502 });
+  await assert.rejects(ask(), (error: any) => error.status === 502 && !/html/.test(error.message));
+  // No "stream_options" on this server.
+  reply = body => body.stream_options ? json({ detail: 'unknown field stream_options' }, 422) : sse({ choices: [{ delta: { content: 'ok' } }] });
+  assert.equal(await ask(), 'ok');
+  // One piece although a stream was asked for.
+  reply = () => json({ choices: [{ message: { content: 'whole' } }] });
+  assert.equal(await ask(), 'whole');
+  // Thinking stays out of the answer.
+  reply = () => sse({ choices: [{ delta: { reasoning_content: 'hmm' } }] }, { choices: [{ delta: { content: 'answer' } }] });
+  assert.equal(await ask(), 'answer');
+  reply = () => sse({ choices: [{ delta: { content: 'half' } }] }, { error: { message: 'quota used up', code: 429 } });
+  await assert.rejects(ask(), (error: any) => error.status === 429 && error.detail === 'quota used up');
+});

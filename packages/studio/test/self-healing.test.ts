@@ -99,3 +99,36 @@ process.exit(0);
     await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('SelfHealingManager: a run that is stopped or takes too long is no failure, and leaves nothing running', async () => {
+  const manager = new SelfHealingManager();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'superai heal-'));
+  const alive = path.join(dir, 'alive.txt');
+  // The command starts a program of its own, like a test runner's workers.
+  await fs.writeFile(path.join(dir, 'worker.js'), `const fs = require('fs'); setInterval(() => fs.writeFileSync(${JSON.stringify(alive)}, String(Date.now())), 50);`);
+  await fs.writeFile(path.join(dir, 'slow.js'), `require('child_process').spawn(process.execPath, ['worker.js'], { stdio: 'inherit' }); setInterval(() => {}, 1000); console.log('Error: not a real failure');`);
+  const quiet = async () => {
+    await new Promise(r => setTimeout(r, 400));
+    const before = await fs.readFile(alive, 'utf8').catch(() => '');
+    await new Promise(r => setTimeout(r, 400));
+    assert.equal(await fs.readFile(alive, 'utf8').catch(() => ''), before, 'the worker ended too');
+  };
+  try {
+    const late = await manager.runVerification(dir, 'node slow.js', { timeoutMs: 1200 });
+    assert.deepEqual([late.passed, late.stopped, late.failureSummary], [false, 'timeout', '']);
+    await quiet();
+
+    const controller = new AbortController(), sent: string[] = [];
+    setTimeout(() => controller.abort(), 1000);
+    const healed = await manager.runHealingLoop({ cwd: dir, command: 'node slow.js', signal: controller.signal, agentSend: async (prompt) => { sent.push(prompt); } });
+    assert.equal(healed.success, false); assert.equal(healed.attempts[0].verification.stopped, 'cancelled');
+    assert.deepEqual(sent, [], 'the AI is not asked to fix a run that never finished');
+    await quiet();
+
+    // Quotes and spaces reach the shell as typed.
+    const quoted = await manager.runVerification(dir, `node -e "console.log('a b'); process.exit(3)"`);
+    assert.deepEqual([quoted.exitCode, quoted.output], [3, 'a b']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

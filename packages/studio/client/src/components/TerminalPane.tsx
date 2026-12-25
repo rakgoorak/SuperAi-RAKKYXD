@@ -108,8 +108,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const [notice, setNotice] = useState<AttachNotice | null>(null);
   const [dragging, setDragging] = useState(false);
   const noticeTimer = useRef<number | undefined>(undefined);
-  const focusedRef = useRef(focused);
-  focusedRef.current = focused;
   // Reading mode: the buffer as plain text so Thai reads like normal text. The CLI keeps running.
   const [reading, setReading] = useState(false);
   const [readerText, setReaderText] = useState('');
@@ -118,6 +116,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const apiSession = isCloud(tab.type);
   const chatCapable = !tab.authOnly && !!tab.sessionId && (CHAT_CLIS.includes(tab.type) || apiSession) && !!onSwitchView;
   const chatting = chatCapable && paneView({ agentType: tab.type, view: tab.view }) === 'chat';
+  // Under the chat view the terminal must not take the keyboard: typing would go to a program nobody sees.
+  const wantsKeyboard = useRef(false);
+  wantsKeyboard.current = focused && !chatting;
 
   const showNotice = (next: AttachNotice | null) => {
     window.clearTimeout(noticeTimer.current);
@@ -152,7 +153,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       if (disposed || !containerRef.current) return;
       term.open(containerRef.current);
       safeFit();
-      if (focusedRef.current) term.focus();
+      if (wantsKeyboard.current) term.focus();
     });
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -306,8 +307,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           fitRef.current?.fit();
         } catch {}
       }
-      // Hidden under the chat view, the terminal must not take the keyboard.
-      if (focused && !chatting) termRef.current?.focus();
+      if (wantsKeyboard.current) termRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(id);
   }, [visible, focused, chatting]);
@@ -389,7 +389,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             {tabIcon(tab.type, 'w-3 h-3')}
             <span className={`truncate ${focused ? 'text-cyan-300' : 'text-slate-400'}`}>{tab.name}</span>
             {tab.status === 'running' && <Circle className="w-1.5 h-1.5 fill-emerald-400 text-emerald-400" />}
-            {tab.status === 'exited' && <span className="text-slate-500">(exited)</span>}
+            {tab.status === 'exited' && <span className="text-slate-500">({tr("ปิดแล้ว")})</span>}
           </div>
           <button
             onClick={(e) => {
@@ -397,7 +397,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
               onClose();
             }}
             className="p-0.5 text-slate-500 hover:text-rose-400 rounded"
-            title="Close terminal"
+            title={tr("ปิด")} aria-label={tr("ปิด") + ` ${tab.name}`}
           >
             <X className="w-3 h-3" />
           </button>
@@ -495,7 +495,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           </div>
         )}
         {tab.sessionId ? (
-          <div ref={containerRef} className="w-full h-full" />
+          <div ref={containerRef} inert={chatting} className="w-full h-full" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">
             {tab.status === 'error' ? tr("เปิด terminal ไม่สำเร็จ") : tr("กำลังเปิด terminal…")}

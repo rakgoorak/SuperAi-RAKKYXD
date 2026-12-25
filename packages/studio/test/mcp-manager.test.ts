@@ -10,6 +10,7 @@ import {
   listMcpServers,
   saveMcpServer,
   removeMcpServer,
+  repairMcpConfigs,
   toggleMcpServer,
   type McpPaths,
 } from "../server/McpManager.js";
@@ -23,7 +24,7 @@ function tempPaths(): { paths: McpPaths; cleanup: () => void } {
   fs.mkdirSync(codexHome, { recursive: true });
   fs.mkdirSync(opencodeConfigDir, { recursive: true });
   return {
-    paths: { home, codexHome, opencodeConfigDir },
+    paths: { home, codexHome, opencodeConfigDir, parkedFile: path.join(tmp, "app", "superai-mcp-off.json") },
     cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }),
   };
 }
@@ -48,6 +49,11 @@ test("reads Claude MCP servers from .claude.json", () => {
     };
     fs.writeFileSync(path.join(paths.home, ".claude.json"), JSON.stringify(claudeJson));
 
+    // Claude Code starts a server marked "disabled" (up to v1.3.6 the app wrote that): it is taken out of the file.
+    assert.equal(getClaudeMcpServers(paths).find((s) => s.name === "remote-docs")!.enabled, true);
+    assert.equal(repairMcpConfigs(paths), true);
+    assert.equal(repairMcpConfigs(paths), false);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(paths.home, ".claude.json"), "utf8")).mcpServers), ["roblox-studio"]);
     const servers = getClaudeMcpServers(paths);
     assert.equal(servers.length, 2);
 
@@ -229,6 +235,43 @@ test("saves, toggles, and removes MCP servers for Claude, Codex, and OpenCode", 
 
     list = listMcpServers(undefined, paths);
     assert.equal(list.length, 0);
+  } finally {
+    cleanup();
+  }
+});
+
+test("writes each CLI's own format, and leaves an unreadable config alone", () => {
+  const { paths, cleanup } = tempPaths();
+  const openCode = path.join(paths.opencodeConfigDir!, "opencode.json"), codex = path.join(paths.codexHome, "config.toml"), claude = path.join(paths.home, ".claude.json");
+  const json = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
+  try {
+    // As the app wrote them up to v1.3.6: OpenCode refused to start, Codex kept the server on.
+    fs.writeFileSync(openCode, JSON.stringify({ theme: "x", mcp: { old: { type: "local", command: "npx", args: ["-y", "a"], env: { K: "v" }, disabled: true }, good: { type: "remote", url: "https://e.test", enabled: false, headers: { A: "b" } } } }));
+    fs.writeFileSync(codex, 'model = "m"\r\n[mcp_servers.old]\r\ncommand = "npx"\r\ndisabled = true\r\n[other]\r\ndisabled = true\r\n');
+    assert.equal(repairMcpConfigs(paths), true);
+    assert.deepEqual(json(openCode), { theme: "x", mcp: { old: { type: "local", command: ["npx", "-y", "a"], environment: { K: "v" }, enabled: false }, good: { type: "remote", url: "https://e.test", enabled: false, headers: { A: "b" } } } });
+    assert.equal(fs.readFileSync(codex, "utf8"), 'model = "m"\r\n[mcp_servers.old]\r\ncommand = "npx"\r\nenabled = false\r\n[other]\r\ndisabled = true\r\n');
+    assert.equal(repairMcpConfigs(paths), false, "nothing left to repair");
+
+    saveMcpServer({ provider: "opencode", name: "new", type: "stdio", command: "uvx", args: ["b"], env: { T: "1" } }, undefined, paths);
+    assert.deepEqual(json(openCode).mcp.new, { type: "local", command: ["uvx", "b"], environment: { T: "1" }, enabled: true });
+    toggleMcpServer("codex", "old", true, undefined, paths); toggleMcpServer("codex", "old", false, undefined, paths);
+    assert.match(fs.readFileSync(codex, "utf8"), /\[mcp_servers\.old\][^[]*enabled = false/);
+
+    // Switched off for Claude Code: out of its file, still listed here, and unchanged when it comes back.
+    const entry = { type: "stdio", command: "npx", args: ["c"], env: { A: "1" } };
+    fs.writeFileSync(claude, JSON.stringify({ oauthAccount: { id: 1 }, mcpServers: { s: entry } }));
+    toggleMcpServer("claude", "s", false, undefined, paths);
+    assert.deepEqual(json(claude), { oauthAccount: { id: 1 }, mcpServers: {} });
+    assert.equal(getClaudeMcpServers(paths)[0].enabled, false);
+    toggleMcpServer("claude", "s", true, undefined, paths);
+    assert.deepEqual(json(claude).mcpServers.s, entry);
+
+    for (const [file, provider] of [[claude, "claude"], [openCode, "opencode"]] as const) {
+      fs.writeFileSync(file, '{ "oauthAccount": 1, ');
+      assert.throws(() => saveMcpServer({ provider, name: "x", type: "stdio", command: "npx" }, undefined, paths), /JSON/);
+      assert.equal(fs.readFileSync(file, "utf8"), '{ "oauthAccount": 1, ');
+    }
   } finally {
     cleanup();
   }

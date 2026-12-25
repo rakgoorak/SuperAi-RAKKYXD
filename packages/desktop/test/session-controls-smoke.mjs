@@ -68,6 +68,7 @@ try {
  await page.getByLabel('คำสั่ง',{exact:true}).fill('/review check');
  await page.getByRole('button',{name:'ส่งคำสั่ง (Enter)',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('textarea[aria-label="คำสั่ง"]')?.value==='');
+ for(let i=0;i<30&&!sent.length;i++)await page.waitForTimeout(100); // The box empties before the request goes out.
  assert.equal(sent.at(-1).model,'model-b');assert.equal(sent.at(-1).effort,'low');assert.equal(sent.at(-1).skillId,'test-skill');
  assert.equal(await page.getByRole('button',{name:'/skills',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'ยกเลิก skill',exact:true}).count(),0);

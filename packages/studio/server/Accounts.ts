@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { tr } from './i18n.js';
+import { writeFileSafely } from './SafeFile.js';
 
 export const ACCOUNT_CAPABILITIES = [
   { provider: 'claude-code', supported: true, note: tr("แยกล็อกอิน การตั้งค่า และประวัติต่อบัญชี (บัญชี claude.ai)") },
@@ -19,17 +20,22 @@ export class AccountRegistry {
   private read(): Saved {
     const file = path.join(this.root, 'profiles.json');
     if (!fs.existsSync(file)) return { profiles: [], defaults: {} };
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!Array.isArray(data.profiles) || !data.defaults || typeof data.defaults !== 'object' || Array.isArray(data.defaults)
-      || data.profiles.some((p: AccountProfile) => !p || !/^[a-f0-9-]{36}$/.test(p.id) || !this.supported(p.provider) || typeof p.name !== 'string'))
-      throw new Error(tr("อ่านรายการบัญชีไม่ได้ ไฟล์เดิมยังถูกเก็บไว้"));
-    return data;
+    const valid = (data: any) => !!data && Array.isArray(data.profiles) && !!data.defaults && typeof data.defaults === 'object' && !Array.isArray(data.defaults)
+      && !data.profiles.some((p: AccountProfile) => !p || !/^[a-f0-9-]{36}$/.test(p.id) || !this.supported(p.provider) || typeof p.name !== 'string');
+    // Every message needs this list. A damaged one is replaced by the previous copy; without a copy,
+    // say so instead of quietly dropping the user's accounts.
+    for (const candidate of [file, `${file}.bak`]) {
+      let data: any;
+      try { data = JSON.parse(fs.readFileSync(candidate, 'utf8')); } catch { continue; }
+      if (!valid(data)) continue;
+      if (candidate !== file) { fs.copyFileSync(file, `${file}.broken-${Date.now()}`); writeFileSafely(file, JSON.stringify(data, null, 2), { mode: 0o600 }); }
+      return data;
+    }
+    throw new Error(tr("อ่านรายการบัญชีไม่ได้ ไฟล์เดิมยังถูกเก็บไว้"));
   }
   private write(data: Saved) {
     fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const file = path.join(this.root, 'profiles.json'), temp = `${file}.${randomUUID()}.tmp`;
-    try { fs.writeFileSync(temp, JSON.stringify(data, null, 2), { mode: 0o600, flag: 'wx' }); fs.renameSync(temp, file); }
-    finally { fs.rmSync(temp, { force: true }); }
+    writeFileSafely(path.join(this.root, 'profiles.json'), JSON.stringify(data, null, 2), { backup: true, mode: 0o600 });
   }
   supported(provider: string) { return ACCOUNT_CAPABILITIES.some(c => c.provider === provider && c.supported); }
   /**

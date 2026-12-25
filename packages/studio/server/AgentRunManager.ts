@@ -1,5 +1,4 @@
 import { accounts } from "./Accounts.js";
-import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
@@ -22,6 +21,7 @@ import type { ResponseStyle } from './ResponseStyle.js';
 import type { TokenUsage } from './CliRunStream.js';
 import { ASK_RULES, extractJson, parseQuestions, type ClarifyAnswer, type ClarifyQuestion } from "./Questions.js";
 import { replyLanguageRule, tr } from './i18n.js';
+import { damagedNotice, readJsonSafely, writeFileSafely } from './SafeFile.js';
 export { extractJson, parseQuestions };
 export type { ClarifyAnswer, ClarifyQuestion };
 
@@ -248,8 +248,11 @@ export class AgentRunManager {
   /** Runs paused on clarifying questions, resumed by answer(). */
   private waiters = new Map<string, () => void>();
   constructor(private file = path.join(os.homedir(), ".opencode-multi", "superai-conversations.json")) {
-    try {
-      for (const r of JSON.parse(fs.readFileSync(file, "utf8"))) {
+    // Damaged history is restored from the previous copy, or kept aside: never saved over.
+    const { value, missing, recovered } = readJsonSafely(file, Array.isArray);
+    if (!missing && (recovered || value === undefined)) this.warning = damagedNotice(tr("ประวัติทีม AI"), file, recovered);
+    for (const r of (value as any[]) || []) {
+      try {
         // Runs from v1.2 (mode "assistant" with a fixed team) stay readable as plain history.
         const run = { activity: [], allowTools: false, ...r, mode: r.mode === "chat" ? "chat" : "agent" };
         if (r.mode === "assistant") delete run.tasks;
@@ -259,19 +262,29 @@ export class AgentRunManager {
           if (seat?.provider?.startsWith("cli:") && !seat.accountId) seat.accountId = "system";
         }
         this.runs.set(run.id, run);
-      }
-    } catch {}
+      } catch { /* one unreadable run must not take the others with it */ }
+    }
+  }
+  /** What to tell the user when the saved history was damaged. */
+  warning?: string;
+  private saveTimer?: NodeJS.Timeout;
+  /** Keep the steps finished so far on disk while a long job runs (at most once every 5 s). */
+  private saveSoon() {
+    this.saveTimer ??= setTimeout(() => { this.saveTimer = undefined; try { this.save(); } catch { /* tried again at the next step and at the end */ } }, 5000);
+    this.saveTimer.unref?.();
   }
   list(wsId: string) {
     return [...this.runs.values()].filter((r) => r.wsId === wsId);
+  }
+  /** Projects that have Agent or Chat history. */
+  projectIds() {
+    return [...this.runs.values()].map((r) => r.wsId);
   }
   usesAccount(accountId: string) {
     return [...this.runs.values()].some(run => [run.main, ...(run.subagents || []), ...(run.panel || []).map(a => a.seat), run.summarizer].some(seat => seat?.accountId === accountId));
   }
   private save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file + ".tmp", JSON.stringify([...this.runs.values()].slice(-150)));
-    fs.renameSync(this.file + ".tmp", this.file);
+    writeFileSafely(this.file, JSON.stringify([...this.runs.values()].slice(-150)), { backup: true });
   }
 
   private begin(wsId: string, prompt: string, attachments: string[], seats: Seat[]) {
@@ -306,6 +319,7 @@ export class AgentRunManager {
       if (controller.signal.aborted) return;
       run.activity.push({ at: Date.now(), who, text: text.slice(0, 600) });
       run.activity = run.activity.slice(-200);
+      this.saveSoon();
     };
     void (async () => {
       try {
@@ -723,6 +737,7 @@ ${replyLanguageRule(prompt)} Report only what actually happened: who did what, f
     this.save();
   }
   stop() {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = undefined; try { this.save(); } catch {} }
     for (const c of this.controllers.values()) c.abort();
   }
 }

@@ -53,7 +53,7 @@ export function ChangesPanel({
     isWorktree: boolean;
   } | null>(null);
   const [worktreeModalOpen, setWorktreeModalOpen] = useState(false);
-  const [deleteAfterMerge, setDeleteAfterMerge] = useState(true);
+  const [deleteAfterMerge, setDeleteAfterMerge] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
   const [mergeNotice, setMergeNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 

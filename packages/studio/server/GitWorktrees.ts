@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { cliEnv, findExecutable } from './CliCatalog.js';
+import { gitEnv, gitLookEnv, gitProgram } from './SafeGit.js';
 import { tr } from './i18n.js';
 
 const exec = promisify(execFile);
@@ -25,10 +25,12 @@ export interface MergeWorktreeResult {
   error?: string;
 }
 
+const READS = new Set(['status', 'rev-parse', 'show-ref', 'for-each-ref']);
 async function git(root: string, args: string[]): Promise<string> {
-  const result = await exec(findExecutable('git') || 'git', ['--no-pager', ...args], {
+  const reads = READS.has(args[0]) || (args[0] === 'worktree' && args[1] === 'list');
+  const result = await exec(gitProgram(), ['--no-pager', ...args], {
     cwd: root,
-    env: { ...process.env, ...cliEnv() },
+    env: reads ? await gitLookEnv(root) : gitEnv(),
     timeout: 15000,
     maxBuffer: 4 * 1024 * 1024,
     windowsHide: true,
@@ -98,7 +100,7 @@ export async function listWorktrees(root: string): Promise<WorktreeInfo[]> {
  */
 export async function createWorktree(root: string, branch: string): Promise<WorktreeInfo> {
   const cleanBranch = branch.trim();
-  if (!cleanBranch || !/^[a-zA-Z0-9_\-\.\/]+$/.test(cleanBranch) || cleanBranch.includes('..') || cleanBranch.startsWith('/')) {
+  if (!cleanBranch || !/^[a-zA-Z0-9_\-\.\/]+$/.test(cleanBranch) || cleanBranch.includes('..') || /^[/-]/.test(cleanBranch)) {
     throw new Error(tr("ชื่อ Branch ไม่ถูกต้อง (ต้องเป็นตัวอักษร ตัวเลข หรือขีดกลาง)"));
   }
 
@@ -112,14 +114,12 @@ export async function createWorktree(root: string, branch: string): Promise<Work
     const content = await fs.readFile(gitignorePath, 'utf8');
     if (!/(?:^|\r?\n)\.worktrees\/?(?:\r?\n|$)/.test(content)) {
       await fs.appendFile(gitignorePath, `${content.endsWith('\n') ? '' : '\n'}.worktrees\n`, 'utf8');
-      await git(mainRoot, ['add', '.gitignore']).catch(() => {});
-      await git(mainRoot, ['commit', '-m', 'chore: ignore .worktrees directory']).catch(() => {});
+      await commitIgnore(mainRoot);
     }
   } catch (err: any) {
     if (err.code === 'ENOENT') {
       await fs.writeFile(gitignorePath, '.worktrees\n', 'utf8');
-      await git(mainRoot, ['add', '.gitignore']).catch(() => {});
-      await git(mainRoot, ['commit', '-m', 'chore: ignore .worktrees directory']).catch(() => {});
+      await commitIgnore(mainRoot);
     }
   }
 
@@ -154,19 +154,24 @@ export async function mergeWorktree(
   targetBranch: string = 'main',
   deleteAfter: boolean = false
 ): Promise<MergeWorktreeResult> {
+  // Git would read such a name as an option.
+  if ([sourceBranch, targetBranch].some(name => name.startsWith('-'))) throw new Error(tr("ชื่อ Branch ไม่ถูกต้อง (ต้องเป็นตัวอักษร ตัวเลข หรือขีดกลาง)"));
   const worktrees = await listWorktrees(root);
   const mainWt = worktrees.find(w => w.isMain) || worktrees[0];
   if (!mainWt) throw new Error(tr("ไม่พบโฟลเดอร์หลักของโปรเจกต์"));
   const mainRoot = mainWt.path;
 
+  // A merge only takes what is committed: work still uncommitted in the worktree would be left out,
+  // and lost for good when the worktree is deleted afterwards.
+  const sourceWt = worktrees.find(w => w.branch === sourceBranch);
+  if (sourceWt) await requireSaved(sourceWt);
+
   // Check that main working tree is clean (auto-commit .gitignore if needed)
   const statusRaw = (await git(mainRoot, ['status', '--porcelain'])).trim();
   const statusLines = statusRaw ? statusRaw.split(/\r?\n/).filter(Boolean) : [];
-  if (statusLines.some(l => l.endsWith('.gitignore'))) {
-    await git(mainRoot, ['add', '.gitignore']).catch(() => {});
-    await git(mainRoot, ['commit', '-m', 'chore: ignore .worktrees directory']).catch(() => {});
-  }
-  const dirtyFiles = statusLines.filter(line => !line.endsWith('.gitignore'));
+  const ignoreOnly = (line: string) => line.slice(2).trim() === '.gitignore';
+  if (statusLines.some(ignoreOnly)) await commitIgnore(mainRoot);
+  const dirtyFiles = statusLines.filter(line => !ignoreOnly(line));
   if (dirtyFiles.length > 0) {
     throw new Error(tr("โฟลเดอร์หลัก (main) มีไฟล์ที่ยังไม่ได้บันทึกหรือ commit กรุณาจัดเก็บก่อนรวมโค้ด"));
   }
@@ -209,7 +214,6 @@ export async function mergeWorktree(
   let deleted = false;
 
   if (deleteAfter) {
-    const sourceWt = worktrees.find(w => w.branch === sourceBranch);
     if (sourceWt) {
       try {
         await removeWorktree(mainRoot, sourceWt.path, true);
@@ -227,20 +231,51 @@ export async function mergeWorktree(
   };
 }
 
+/** Commit only .gitignore: whatever the user has staged stays staged. */
+async function commitIgnore(mainRoot: string) {
+  await git(mainRoot, ['add', '--', '.gitignore']).catch(() => {});
+  await git(mainRoot, ['commit', '-m', 'chore: ignore .worktrees directory', '--', '.gitignore']).catch(() => {});
+}
+
+/** Files in a worktree that are not committed yet. */
+async function unsavedFiles(worktreePath: string): Promise<string[]> {
+  const status = await git(worktreePath, ['status', '--porcelain', '--untracked-files=all']);
+  return status.split(/\r?\n/).filter(Boolean).map(line => line.slice(3).trim());
+}
+
+async function requireSaved(worktree: WorktreeInfo) {
+  const files = await unsavedFiles(worktree.path);
+  if (files.length) throw new Error(tr`Worktree "${worktree.branch}" มี ${files.length} ไฟล์ที่ยังไม่ได้ commit (เช่น ${files.slice(0, 3).join(', ')}) กรุณา commit ก่อนรวมโค้ด เพื่อไม่ให้งานหาย`);
+}
+
+/** Thrown when deleting a worktree would lose work; the user can confirm and delete anyway. */
+export class WorktreeLossError extends Error { readonly code = 'worktree-has-work'; }
+
 /**
- * Removes a git worktree and optionally deletes its local branch.
+ * Removes a git worktree and optionally deletes its local branch. Refuses while it holds work that
+ * exists nowhere else (uncommitted files, commits not merged anywhere) unless `discardWork` is set.
  */
-export async function removeWorktree(root: string, worktreePath: string, deleteBranch: boolean = false): Promise<boolean> {
+export async function removeWorktree(root: string, worktreePath: string, deleteBranch: boolean = false, discardWork: boolean = false): Promise<boolean> {
   const worktrees = await listWorktrees(root);
   const mainWt = worktrees.find(w => w.isMain) || worktrees[0];
   const mainRoot = mainWt ? mainWt.path : root;
   const targetWt = worktrees.find(w => path.resolve(w.path) === path.resolve(worktreePath));
 
-  await git(mainRoot, ['worktree', 'remove', worktreePath, '--force']);
+  if (!targetWt || targetWt.isMain) throw new Error(tr("ไม่พบ Worktree นี้ในโปรเจกต์"));
+  const dropBranch = deleteBranch && !/^\(/.test(targetWt.branch) && !['main', 'master'].includes(targetWt.branch);
 
-  if (deleteBranch && targetWt?.branch && targetWt.branch !== 'main' && targetWt.branch !== 'master') {
-    await git(mainRoot, ['branch', '-D', targetWt.branch]).catch(() => {});
+  if (!discardWork) {
+    // The folder can already be gone (deleted by hand): then only the branch can still hold work.
+    const files = await fs.access(targetWt.path).then(() => unsavedFiles(targetWt.path), () => []);
+    const elsewhere = dropBranch
+      ? (await git(mainRoot, ['for-each-ref', '--format=%(refname)', `--contains=${targetWt.commit}`, 'refs/heads', 'refs/remotes'])).split(/\r?\n/).filter(ref => ref && ref !== `refs/heads/${targetWt.branch}`)
+      : ['kept'];
+    const losses = [...(files.length ? [tr`${files.length} ไฟล์ที่ยังไม่ได้ commit`] : []), ...(elsewhere.length ? [] : [tr("commit ที่ยังไม่ได้รวมเข้า branch อื่น")])];
+    if (losses.length) throw new WorktreeLossError(tr`Worktree "${targetWt.branch}" ยังมี${losses.join(tr(" และ "))} ถ้าลบตอนนี้งานนี้จะหายถาวร`);
   }
+
+  await git(mainRoot, ['worktree', 'remove', '--force', targetWt.path]);
+  if (dropBranch) await git(mainRoot, ['branch', '-D', '--', targetWt.branch]).catch(() => {});
 
   return true;
 }

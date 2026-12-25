@@ -1,19 +1,20 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { isCustomApiService } from '@superai-rakkyxd/core';
 import { tr } from './i18n.js';
+import { damagedNotice, readJsonSafely, writeFileSafely } from './SafeFile.js';
 
 export interface CustomProvider { id: string; name: string; baseURL: string; models: string[] }
 export class CustomProviders {
   private entries: CustomProvider[] = [];
+  /** What to tell the user when the saved list was damaged. */
+  warning?: string;
   constructor(private file?: string) { if (file) this.configure(file); }
   configure(file: string) {
     this.file = file;
-    try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.entries = Array.isArray(saved) ? saved.filter(item => isCustom(item?.id)).map(item => this.validate(item, item.id)) : [];
-    } catch { this.entries = []; }
+    const { value, missing, recovered } = readJsonSafely(file, Array.isArray);
+    this.warning = !missing && (recovered || value === undefined) ? damagedNotice(tr("ผู้ให้บริการ API ที่เพิ่มเอง"), file, recovered) : undefined;
+    // One entry this version cannot use must not take the others with it.
+    this.entries = ((value as any[]) || []).filter(item => isCustom(item?.id)).flatMap(item => { try { return [this.validate(item, item.id)]; } catch { return []; } });
   }
   private validate(value: any, id: string): CustomProvider {
     const name = typeof value?.name === 'string' ? value.name.trim() : '';
@@ -26,14 +27,11 @@ export class CustomProviders {
     const models = Array.isArray(value.models) ? [...new Set<string>(value.models.map((m: unknown) => String(m).trim()).filter(Boolean))] : [];
     if (!models.length || models.length > 100 || models.some(model => !/^[\w.:/@+-]{1,200}$/.test(model) || model.startsWith('-')))
       throw new Error(tr("ระบุชื่อโมเดลอย่างน้อยหนึ่งรุ่น (สูงสุด 100 รุ่น)"));
-    return { id, name, baseURL: url.href.replace(/\/+$/, ''), models };
+    return { id, name, baseURL: url.href.replace(/\/+$/, '').replace(/\/chat\/completions$/, ''), models };
   }
   private save(entries: CustomProvider[]) {
     if (this.file) {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const temp = this.file + '.tmp';
-      fs.writeFileSync(temp, JSON.stringify(entries, null, 2), { mode: 0o600 });
-      fs.renameSync(temp, this.file);
+      writeFileSafely(this.file, JSON.stringify(entries, null, 2), { backup: true, mode: 0o600 });
     }
     this.entries = entries;
   }

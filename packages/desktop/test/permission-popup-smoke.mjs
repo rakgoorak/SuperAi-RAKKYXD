@@ -6,15 +6,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-// CliCatalog gives managed/user CLI directories priority over PATH. Never run this fixture
-// if a real Claude in one of those directories would intercept the test prompts.
-const userDirectory = os.homedir();
-const earlyDirs = [path.join(userDirectory, '.opencode-multi', 'cli-tools', ...(process.platform === 'win32' ? [] : ['bin'])), path.join(userDirectory, '.opencode-multi', 'node-v22', ...(process.platform === 'win32' ? [] : ['bin'])), path.join(userDirectory, '.local', 'bin'), path.join(userDirectory, '.claude', 'local'), path.join(userDirectory, '.config', 'manicode'), path.join(userDirectory, '.opencode', 'bin')];
-if (process.platform === 'win32') earlyDirs.push(path.join(process.env.LOCALAPPDATA || path.join(userDirectory, 'AppData', 'Local'), 'agy', 'bin'));
-for (const dir of earlyDirs) for (const suffix of process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']) {
-  try { if ((await fs.stat(path.join(dir, `claude${suffix}`))).isFile()) throw new Error(`Smoke test requires the fixture to be the first Claude CLI; found ${path.join(dir, `claude${suffix}`)}`); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-}
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'superai-permission-smoke-'));
 const bin = path.join(root, 'bin'); await fs.mkdir(bin);
 const record = path.join(root, 'answer.json');
@@ -24,7 +15,10 @@ if (process.platform === 'win32') {
   await fs.writeFile(path.join(bin, 'claude.cmd'), `@"${process.execPath}" "%~dp0fake-claude.cjs" %*\r\n`);
 } else await fs.writeFile(path.join(bin, 'claude'), fake, { mode: 0o755 });
 const data = path.join(root, 'data');
-const launch = () => electron.launch({executablePath: require('electron'), args:['packages/desktop'], env:{SUPERAI_LANG: 'th', ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, SUPERAI_DATA_DIR:data, SUPERAI_TEST_MODE:'1'}, timeout:60000});
+// The app looks in the CLIs it installed itself (under the home folder) before PATH: with a home of
+// its own the fixture is the only Claude there is, and a real account is never used.
+const home = path.join(root, 'home'); await fs.mkdir(home);
+const launch = () => electron.launch({executablePath: require('electron'), args:['packages/desktop'], env:{SUPERAI_LANG: 'th', ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, USERPROFILE: home, HOME: home, SUPERAI_DATA_DIR:data, SUPERAI_TEST_MODE:'1'}, timeout:60000});
 const ready = async app => {const page=await app.firstWindow();await page.waitForSelector('.app-shell');await page.evaluate(()=>localStorage.setItem('superai-setup-dismissed','1'));return page};
 const post = (page, route, body) => page.evaluate(async ({route,body})=>{const r=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json()}, {route,body});
 let app;

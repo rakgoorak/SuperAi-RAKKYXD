@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { Updater, compareVersions, pickAsset, parseChecksum, installTarget, windowsTar, updateKind, STORE_URL } from "./updater.mjs";
+import { Updater, compareVersions, pickAsset, parseChecksum, installTarget, windowsTar, updateKind, saveBody, STORE_URL } from "./updater.mjs";
 
 test("versions compare numerically and pre-releases sort before releases", () => {
   assert.equal(compareVersions("1.10.0", "1.9.9"), 1);
@@ -242,4 +242,16 @@ test("a downloaded update is replaced when a newer release came out, so skipped 
   assert.match(s.asset.name, /v1\.2\.2/);
   await assert.rejects(fs.stat(work), "the stale download is deleted");
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('a download that cannot be written fails instead of stopping the app', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'superai-save-'));
+  try {
+    const parts = [];
+    await saveBody([Buffer.from('ab'), Buffer.from('c')], path.join(dir, 'ok'), chunk => parts.push(chunk.length));
+    assert.equal(await fs.readFile(path.join(dir, 'ok'), 'utf8'), 'abc');
+    assert.deepEqual(parts, [2, 1]);
+    await assert.rejects(saveBody([Buffer.from('ab')], path.join(dir, 'missing', 'file'), () => {}), /ENOENT/);
+    await assert.rejects(saveBody((async function* () { yield Buffer.from('a'); throw new Error('connection lost'); })(), path.join(dir, 'cut'), () => {}), /connection lost/);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

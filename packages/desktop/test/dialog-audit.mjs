@@ -124,7 +124,7 @@ try {
   steps.step('settings-dialog');
   // Open settings from sidebar
   await page.getByRole('button', { name: 'การตั้งค่า', exact: true }).click();
-  const settingsDialog = page.getByRole('dialog', { name: 'การตั้งค่าพื้นที่ทำงาน' });
+  const settingsDialog = page.getByRole('dialog', { name: 'การตั้งค่า', exact: true });
   await settingsDialog.waitFor();
 
   // Tab: tools

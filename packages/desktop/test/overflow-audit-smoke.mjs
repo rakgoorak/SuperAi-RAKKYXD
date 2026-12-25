@@ -91,14 +91,16 @@ try {
     report.push({ label, issues });
     await page.screenshot({ path: path.join(output, `${String(++shot).padStart(2, '0')}-${label.replace(/[^\w-]+/g, '_')}.png`) });
   };
+  // Only the mode tabs: a project may be called "Agent" too.
+  const modes = page.locator('.workspace-mode-tabs');
   for (const size of sizes) {
     await resize(size);
     const tag = size.join('x');
     for (const mode of ['Code', 'Chat', 'Agent']) {
-      await page.getByRole('button', { name: mode, exact: true }).click();
+      await modes.getByRole('button', { name: mode, exact: true }).click();
       await check(`${tag}-${mode}`);
     }
-    await page.getByRole('button', { name: 'Code', exact: true }).click();
+    await modes.getByRole('button', { name: 'Code', exact: true }).click();
     await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.waitForSelector('.preview-panel');
     await check(`${tag}-Code-preview`);

@@ -194,8 +194,15 @@ try {
   await page.locator('[data-session-id="fork-2"].focused').waitFor();
   check(forks.length === 2 && forks[1].selection === 'test test พร้อมใช้งาน', 'side chat carries only the selected excerpt to the server');
   check(await pane.isVisible() && await page.locator('[data-session-id="fork-2"]').isVisible(), 'side chat opens alongside the original conversation');
+  const hiddenTerminals = await page.evaluate(() => [...document.querySelectorAll('.terminal-cell:has(.chat-view) .xterm-helper-textarea')].map(el => !!el.closest('[inert]')));
+  check(hiddenTerminals.length > 0 && hiddenTerminals.every(Boolean), 'the terminal under a chat cannot take the keyboard');
+  // The new pane listens for the key once its chat is drawn, a moment after it gets the focus.
+  await page.locator('[data-session-id="fork-2"] [data-message-body]').first().waitFor();
+  await page.waitForTimeout(500);
   await page.keyboard.press('Control+f');
-  check(await page.getByRole('search', { name: 'ค้นหาในบทสนทนานี้' }).count() === 1, 'only the focused pane handles Ctrl+F in split view');
+  const finders = page.getByRole('search', { name: 'ค้นหาในบทสนทนานี้' });
+  await finders.first().waitFor();
+  check(await finders.count() === 1, 'only the focused pane handles Ctrl+F in split view');
   check(errors.length === 0, `no renderer exceptions: ${errors.join('; ')}`);
   await fs.writeFile(path.join(output, 'results.json'), JSON.stringify({ checks, errors }, null, 2));
   console.log(JSON.stringify({ checks, output }));

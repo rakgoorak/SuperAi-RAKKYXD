@@ -22,7 +22,7 @@ import {
   FolderGit2,
 } from 'lucide-react';
 import type { Workspace } from '../api';
-import { getProjectFiles, getPinnedContent, togglePinnedFile, saveProjectFile } from '../api';
+import { ApiError, fileHash, getProjectFiles, getPinnedContent, togglePinnedFile, saveProjectFile } from '../api';
 import { WorktreeModal } from './WorktreeModal';
 import {
   type TreeNode,
@@ -37,8 +37,19 @@ export { type TreeNode, buildFileTree };
 
 export interface FileExplorerPanelProps {
   workspace?: Workspace;
+  workspaces?: Workspace[];
+  /** The panel is on screen; the list is read again each time it comes back. */
+  active?: boolean;
   onOpenFile?: (path: string) => void;
   onError?: (message: string) => void;
+}
+
+/** Hash of a file just saved: read back, because the server keeps the file's own line endings. */
+async function savedHash(wsId: string, filePath: string, content: string): Promise<string> {
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(wsId)}/preview-file?path=${encodeURIComponent(filePath)}`, { cache: 'no-store' }).catch(() => null);
+  const text = res?.ok ? await res.text() : content;
+  // Someone wrote it again in between: keep the hash of what was saved, so the next save asks.
+  return fileHash(text.replace(/\r\n/g, '\n') === content ? text : content);
 }
 
 export function getFileIcon(filename: string) {
@@ -48,10 +59,11 @@ export function getFileIcon(filename: string) {
   return FileText;
 }
 
-export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplorerPanelProps) {
+export function FileExplorerPanel({ workspace, workspaces = [], active = true, onOpenFile, onError }: FileExplorerPanelProps) {
   const [fileList, setFileList] = useState<string[]>([]);
   const [pinnedPaths, setPinnedPaths] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [search, setSearch] = useState('');
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
@@ -59,12 +71,17 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
 
   // Quick Editor states
   const [editingFile, setEditingFile] = useState<string | null>(null);
+  /** The project the open file belongs to: it is saved there, whatever project is selected by then. */
+  const [editingWs, setEditingWs] = useState('');
+  const openedHash = useRef('');
+  const openSeq = useRef(0);
   const [editorContent, setEditorContent] = useState<string>('');
   const [savedContent, setSavedContent] = useState<string>('');
   const [isLoadingContent, setIsLoadingContent] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [editorError, setEditorError] = useState<string>('');
+  const [saveError, setSaveError] = useState<{ message: string; changed: boolean } | null>(null);
   const [isModal, setIsModal] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ kind: 'image'; url: string } | null>(null);
 
@@ -81,10 +98,11 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
     setLoading(true);
     try {
       const [filesRes, pinnedRes] = await Promise.all([
-        getProjectFiles(workspace.id),
+        getProjectFiles(workspace.id, '', true),
         getPinnedContent(workspace.id).catch(() => ({ files: [] })),
       ]);
       setFileList(filesRes.files || []);
+      setTruncated(!!filesRes.truncated);
       const pinned = new Set<string>();
       if (Array.isArray(workspace.pinnedFiles)) {
         workspace.pinnedFiles.forEach(p => pinned.add(p));
@@ -101,8 +119,8 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
   }, [workspace?.id, workspace?.pinnedFiles, onError]);
 
   useEffect(() => {
-    void loadFiles();
-  }, [loadFiles]);
+    if (active) void loadFiles();
+  }, [active, loadFiles]);
 
   // Build tree
   const fullTree = useMemo(() => {
@@ -149,24 +167,30 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
   };
 
   // Open file in Quick Editor
-  const handleOpenFile = async (filePath: string) => {
+  const handleOpenFile = async (filePath: string, wsId = workspace?.id, keepAsking = true) => {
     onOpenFile?.(filePath);
-    if (!workspace?.id) return;
+    if (!wsId) return;
 
-    if (editingFile && editorContent !== savedContent) {
+    if (keepAsking && editingFile && editorContent !== savedContent) {
       const proceed = window.confirm(tr("คุณยังไม่ได้บันทึกไฟล์ปัจจุบัน ต้องการเปิดไฟล์ใหม่หรือไม่?"));
       if (!proceed) return;
     }
 
+    const seq = ++openSeq.current;
     setEditingFile(filePath);
+    setEditingWs(wsId);
     setIsLoadingContent(true);
     setEditorError('');
+    setSaveError(null);
+    setEditorContent('');
+    setSavedContent('');
     setSaveStatus('idle');
     setMediaPreview(null);
 
     try {
-      const url = `/api/workspaces/${encodeURIComponent(workspace.id)}/preview-file?path=${encodeURIComponent(filePath)}`;
-      const res = await fetch(url);
+      const url = `/api/workspaces/${encodeURIComponent(wsId)}/preview-file?path=${encodeURIComponent(filePath)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (seq !== openSeq.current) return; // another file was opened meanwhile
       if (!res.ok) {
         const errorData = await res.json().catch(() => null);
         throw new Error(errorData?.error || tr`เปิดไฟล์ไม่สำเร็จ (${res.status})`);
@@ -175,19 +199,24 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
       const contentType = res.headers.get('content-type') || '';
       if (contentType.startsWith('image/')) {
         const blob = await res.blob();
+        if (seq !== openSeq.current) return;
         const objectUrl = URL.createObjectURL(blob);
         setMediaPreview({ kind: 'image', url: objectUrl });
         setEditorContent('');
         setSavedContent('');
       } else {
-        const text = await res.text();
-        setEditorContent(text);
-        setSavedContent(text);
+        const text = await res.text(), hash = await fileHash(text);
+        if (seq !== openSeq.current) return;
+        openedHash.current = hash;
+        // The text box only knows \n; the server puts the file's own line endings back.
+        const shown = text.replace(/\r\n/g, '\n');
+        setEditorContent(shown);
+        setSavedContent(shown);
       }
     } catch (err) {
-      setEditorError((err as Error).message);
+      if (seq === openSeq.current) setEditorError((err as Error).message);
     } finally {
-      setIsLoadingContent(false);
+      if (seq === openSeq.current) setIsLoadingContent(false);
     }
   };
 
@@ -196,10 +225,17 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
       const proceed = window.confirm(tr("คุณมีข้อมูลที่ยังไม่ได้บันทึก ต้องการปิดโปรแกรมแก้ไขหรือไม่?"));
       if (!proceed) return;
     }
+    closeEditor();
+  };
+
+  const closeEditor = () => {
+    openSeq.current++;
     setEditingFile(null);
     setEditorContent('');
     setSavedContent('');
     setEditorError('');
+    setSaveError(null);
+    setIsLoadingContent(false);
     setIsModal(false);
     if (mediaPreview?.url) {
       URL.revokeObjectURL(mediaPreview.url);
@@ -207,24 +243,31 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
     }
   };
 
-  const handleSaveFile = async () => {
-    if (!workspace?.id || !editingFile || isSaving) return;
+  // Another project was selected: a file with nothing unsaved closes, one with changes stays open.
+  useEffect(() => {
+    if (editingFile && workspace?.id && workspace.id !== editingWs && editorContent === savedContent) closeEditor();
+  }, [workspace?.id]);
+
+  const handleSaveFile = async (overwrite = false) => {
+    if (!editingWs || !editingFile || isSaving || isLoadingContent || editorError || mediaPreview) return;
     setIsSaving(true);
     setSaveStatus('idle');
-    setEditorError('');
+    setSaveError(null);
 
     try {
-      const res = await saveProjectFile(workspace.id, editingFile, editorContent);
+      const res = await saveProjectFile(editingWs, editingFile, editorContent, overwrite ? undefined : openedHash.current);
       if (res.success) {
         setSavedContent(editorContent);
+        openedHash.current = await savedHash(editingWs, editingFile, editorContent);
         setSaveStatus('success');
         setTimeout(() => setSaveStatus('idle'), 2500);
       } else {
         throw new Error(tr("บันทึกไฟล์ไม่สำเร็จ"));
       }
     } catch (err) {
+      // What was typed stays in the box; the reason is shown above it.
       setSaveStatus('error');
-      setEditorError((err as Error).message);
+      setSaveError({ message: (err as Error).message, changed: err instanceof ApiError && err.status === 409 });
     } finally {
       setIsSaving(false);
     }
@@ -272,22 +315,20 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
       const DirIcon = isExpanded ? FolderOpen : Folder;
       return (
         <div key={node.path} className="tree-node">
-          <div
-            className={`tree-node-item ${isSelected ? 'is-active' : ''}`}
-            style={{ paddingLeft: `${depth * 14 + 6}px` }}
-            onClick={() => toggleExpand(node.path)}
-            title={node.path}
-          >
-            <span className="node-toggle" aria-label={isExpanded ? tr("ยุบโฟลเดอร์") : tr("ขยายโฟลเดอร์")}>
-              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </span>
-            <span className="node-icon is-folder">
-              <DirIcon size={15} />
-            </span>
-            <span className="node-name">{node.name}</span>
+          <div className={`tree-node-item ${isSelected ? 'is-active' : ''}`}>
+            <button type="button" className="tree-node-open" style={{ paddingLeft: `${depth * 14 + 6}px` }} aria-expanded={isExpanded} title={node.path} onClick={() => toggleExpand(node.path)}>
+              <span className="node-toggle">
+                {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </span>
+              <span className="node-icon is-folder">
+                <DirIcon size={15} />
+              </span>
+              <span className="node-name">{node.name}</span>
+            </button>
             <div className="tree-node-actions">
               <button
                 className="tree-action-btn"
+                aria-label={tr("คัดลอกพาธโฟลเดอร์") + ` ${node.name}`}
                 title={tr("คัดลอกพาธโฟลเดอร์")}
                 onClick={e => handleCopyPath(node.path, e)}
               >
@@ -309,27 +350,23 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
 
     return (
       <div key={node.path} className="tree-node">
-        <div
-          className={`tree-node-item ${isSelected ? 'is-active' : ''}`}
-          style={{ paddingLeft: `${depth * 14 + 6}px` }}
-          onClick={() => void handleOpenFile(node.path)}
-          title={node.path}
-        >
-          <span className="node-toggle" style={{ opacity: 0 }}>
-            <span style={{ width: 14 }} />
-          </span>
-          <span className={`node-icon ${category === 'code' ? 'is-code' : category === 'image' ? 'is-image' : ''}`}>
-            <FileIcon size={14} />
-          </span>
-          <span className="node-name">{node.name}</span>
-          {isPinned && (
-            <span className="node-pin-badge" title={tr("ปักหมุดใน Context แล้ว")}>
-              <Pin size={11} fill="currentColor" />
+        <div className={`tree-node-item ${isSelected ? 'is-active' : ''}`}>
+          <button type="button" className="tree-node-open" style={{ paddingLeft: `${depth * 14 + 6}px` }} aria-current={isSelected || undefined} title={node.path} onClick={() => void handleOpenFile(node.path)}>
+            <span className="node-toggle" />
+            <span className={`node-icon ${category === 'code' ? 'is-code' : category === 'image' ? 'is-image' : ''}`}>
+              <FileIcon size={14} />
             </span>
-          )}
+            <span className="node-name">{node.name}</span>
+            {isPinned && (
+              <span className="node-pin-badge" title={tr("ปักหมุดใน Context แล้ว")}>
+                <Pin size={11} fill="currentColor" />
+              </span>
+            )}
+          </button>
           <div className="tree-node-actions">
             <button
               className={`tree-action-btn ${isPinned ? 'is-pinned' : ''}`}
+              aria-label={(isPinned ? tr("ยกเลิกการปักหมุด") : tr("ปักหมุดไฟล์เพื่อให้อยู่ใน Context")) + ` ${node.name}`}
               title={isPinned ? tr("ยกเลิกการปักหมุด") : tr("ปักหมุดไฟล์เพื่อให้อยู่ใน Context")}
               onClick={e => void handleTogglePin(node.path, e)}
             >
@@ -337,6 +374,7 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
             </button>
             <button
               className="tree-action-btn"
+              aria-label={tr("คัดลอกพาธไฟล์") + ` ${node.name}`}
               title={tr("คัดลอกพาธไฟล์")}
               onClick={e => handleCopyPath(node.path, e)}
             >
@@ -369,6 +407,7 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
               <span className="quick-editor-path" title={editingFile}>
                 {fileName}
               </span>
+              {editingWs !== workspace?.id && <small className="quick-editor-project">{workspaces.find(item => item.id === editingWs)?.name}</small>}
               {isDirty && !isImg && (
                 <span className="quick-editor-dirty-indicator">
                   {tr("• ยังไม่บันทึก")}
@@ -418,7 +457,7 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
           <div className="file-explorer-empty" role="alert">
             <AlertCircle size={24} color="#e06c75" />
             <p>{editorError}</p>
-            <button className="secondary" onClick={() => void handleOpenFile(editingFile)}>
+            <button className="secondary" onClick={() => void handleOpenFile(editingFile, editingWs)}>
               {tr("ลองใหม่")}
             </button>
           </div>
@@ -429,6 +468,18 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
           </div>
         ) : (
           <>
+            {saveError && (
+              <div className="quick-editor-save-error" role="alert">
+                <AlertCircle size={14} />
+                <span>{saveError.message} {tr("ข้อความที่คุณแก้ยังอยู่ครบ")}</span>
+                {saveError.changed && (
+                  <div className="inline">
+                    <button type="button" className="secondary" onClick={() => void handleOpenFile(editingFile, editingWs, false)}>{tr("ทิ้งที่แก้ แล้วโหลดไฟล์ล่าสุด")}</button>
+                    <button type="button" className="secondary" onClick={() => void handleSaveFile(true)}>{tr("บันทึกทับด้วยของฉัน")}</button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="quick-editor-body">
               <div className="quick-editor-gutters" ref={gutterRef}>
                 {Array.from({ length: lineCount }, (_, i) => (
@@ -439,6 +490,7 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
               </div>
               <textarea
                 ref={textareaRef}
+                aria-label={tr`เนื้อหาไฟล์ ${fileName}`}
                 className="quick-editor-textarea"
                 value={editorContent}
                 onChange={e => setEditorContent(e.target.value)}
@@ -488,7 +540,7 @@ export function FileExplorerPanel({ workspace, onOpenFile, onError }: FileExplor
             <div className="file-explorer-title">
               <Folder size={15} color="var(--accent)" />
               <h2>{tr("ไฟล์ในโปรเจกต์")}</h2>
-              <span className="file-explorer-count">{fileList.length} {tr("ไฟล์")}</span>
+              <span className="file-explorer-count">{fileList.length.toLocaleString()}{truncated ? '+' : ''} {tr("ไฟล์")}</span>
             </div>
             <div className="file-explorer-toolbar">
               <button

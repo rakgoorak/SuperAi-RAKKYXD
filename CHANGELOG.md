@@ -6,6 +6,40 @@ All notable changes to SuperAi & RAKKYXD are documented here. The format follows
 
 Full release notes, including Thai descriptions, live in [docs/RELEASE.md](docs/RELEASE.md).
 
+## [Unreleased]
+
+### Added
+- Custom providers, OpenRouter, DeepSeek and Groq can be chosen for a new chat in the AI menu under the message box and on the start page, with their model next to it. They could only be opened from "Open several chats" (`packages/studio/client/src/components/QuickChatControls.tsx`, `WorkspaceWelcome.tsx`).
+- Quitting asks first while an AI is still working (`packages/desktop/exit-guard.mjs`).
+- The file explorer works from the keyboard and lists the whole project instead of the first 60 files (`packages/studio/client/src/components/FileExplorerPanel.tsx`).
+- The test-and-fix dialog has a Stop button and starts only when asked (`packages/studio/client/src/components/SelfHealingModal.tsx`).
+
+### Changed
+- API chats say why a request failed, in the provider's own words: wrong key, no credit, no such model, or not reachable. Models that cannot use tools answer with text instead of failing, and a model's thinking no longer runs into its answer (`packages/studio/server/ApiConversation.ts`, `packages/core/src/providers/OpenAiCompatibleProvider.ts`).
+- Cross-review and test-and-fix use the chat's own model, effort and permission.
+- The Test button of a custom provider asks its model a short question, because many of these services have no list of models (`packages/studio/server/CloudKeys.ts`).
+
+### Fixed
+- Work is no longer lost: merging or deleting a worktree with uncommitted files is refused or asks first, a file changed by the AI while it is open is not overwritten, queued messages survive a restart, and damaged data files are restored from the previous copy (`GitWorktrees.ts`, `ProjectChanges.ts`, `CliChat.ts`, `SafeFile.ts` in `packages/studio/server`).
+- Rewinding files gives them back with the line endings they had, and files kept by Git LFS as they were (`packages/studio/server/Checkpoints.ts`).
+- A project whose folder was moved or deleted says so. Its chats used to run in another folder (`packages/studio/server/StudioServer.ts`).
+- A chat finishes when its AI does, even if a program the AI started is still running (`packages/studio/server/ProcessEnd.ts`).
+- MCP servers are written in the format each CLI reads, and can be switched off for Claude Code (`packages/studio/server/McpManager.ts`).
+- The app's window reloads after a crash instead of staying blank (`packages/desktop/app.mjs`).
+- Typing in a newly opened chat no longer goes to the terminal hidden under it, and Ctrl+F works there at once (`packages/studio/client/src/components/TerminalPane.tsx`).
+- In multi-AI chats and AI team, text typed while the previous message is still being sent is kept (`packages/studio/client/src/App.tsx`).
+- The first-launch question about counting users no longer covers Connect AI and Settings (`packages/studio/client/src/index.css`).
+- A failed background check of the OpenCode models no longer shows an error nobody asked for (`packages/studio/client/src/App.tsx`).
+- API chats appear in the chat history, and a summary by an API provider in a multi-AI chat works (`HistoryPanel.tsx`, `ChatPanel.tsx` in `packages/studio/client/src/components`).
+
+### Security
+- Only the app's own window can use its local server, with a new key at every start. Other programs and pages on the computer, and the browser the AI controls, are refused (`packages/studio/server/StudioServer.ts`, `packages/desktop/app.mjs`).
+- The built-in tools of API chats stay in the project folder, links included (`packages/core/src/tools/FileTools.ts`).
+- Read-only chats get only the browser tools that look. In chats that ask first, running scripts in a page and uploading files ask too, or are left out where the CLI cannot ask (`packages/studio/server/BrowserTools.ts`).
+- Opening a project no longer runs programs named in its Git settings, and programs lying in a project are not started in place of Git or Windows' own (`packages/studio/server/SafeGit.ts`, `SystemPrograms.ts`).
+- Files on other computers in the network open only after a click, and Git and interface updates are installed only with a matching checksum (`PreviewFiles.ts`, `GitInstaller.ts` in `packages/studio/server`, `packages/desktop/client-updater.mjs`).
+- Updated Vite, DOMPurify, cross-spawn, semver, postcss-selector-parser and KaTeX to versions without known vulnerabilities.
+
 ## [1.3.6] - 2026-12-25
 
 ### Fixed

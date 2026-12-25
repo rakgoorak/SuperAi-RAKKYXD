@@ -7,7 +7,7 @@ import os from "node:os";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { RELEASES_REPO, windowsTar, parseChecksum, compareVersions } from "./updater.mjs";
+import { RELEASES_REPO, windowsTar, parseChecksum, compareVersions, saveBody } from "./updater.mjs";
 import { tr } from "./i18n.mjs";
 
 // Apps up to 1.3.4 look for superai-client-dist*.zip, cannot finish installing it, and download it again on
@@ -169,31 +169,26 @@ export class ClientBundleUpdater {
     await fsp.mkdir(work, { recursive: true });
     const zipPath = path.join(work, candidate.zip.name);
     try {
-      // 1. Download SHA if present
-      let expectedSha = null;
-      if (candidate.sha?.url) {
-        const shaRes = await this.http(checkUrl(candidate.sha.url));
-        if (shaRes.ok) expectedSha = parseChecksum(await shaRes.text(), candidate.zip.name);
-      }
+      // 1. The checksum comes first: a bundle that cannot be verified is never installed.
+      const shaRes = candidate.sha?.url ? await this.http(checkUrl(candidate.sha.url)) : null;
+      const expectedSha = shaRes?.ok ? parseChecksum(await shaRes.text(), candidate.zip.name) : null;
+      if (!expectedSha) throw new Error(tr("release นี้ไม่มีไฟล์ SHA-256 จึงไม่ติดตั้งให้เพื่อความปลอดภัย"));
 
       // 2. Download zip
       const res = await this.http(checkUrl(candidate.zip.url));
       if (!res.ok || !res.body) throw new Error(tr`ดาวน์โหลดไฟล์ UI ไม่สำเร็จ (${res.status})`);
       const total = Number(res.headers.get("content-length")) || candidate.zip.size || 0;
       const hash = createHash("sha256");
-      const out = fs.createWriteStream(zipPath);
       let received = 0;
-      for await (const chunk of res.body) {
+      await saveBody(res.body, zipPath, (chunk) => {
         hash.update(chunk);
         received += chunk.length;
-        if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
         if (total) this.set({ progress: Math.min(99, Math.round((received / total) * 100)) });
-      }
-      await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+      });
 
       // A hash can be read only once.
       const sha256 = hash.digest("hex");
-      if (expectedSha && sha256.toLowerCase() !== expectedSha.toLowerCase()) {
+      if (sha256.toLowerCase() !== expectedSha.toLowerCase()) {
         throw new Error(tr("ไฟล์ UI ที่ดาวน์โหลดไม่ตรงกับ SHA-256 จึงยกเลิกการติดตั้ง"));
       }
 

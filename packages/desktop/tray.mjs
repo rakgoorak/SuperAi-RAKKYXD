@@ -11,8 +11,10 @@ export function createTrayController({ app, window, Tray, Menu, icon }) {
     window.show();
     window.focus();
   };
-  const quit = () => { quitting = true; app.quit(); };
-  const beforeQuit = () => { quitting = true; };
+  // Quitting only starts once nothing holds it back (see exit-guard.mjs): X keeps hiding until then.
+  const quit = () => app.quit();
+  const sessionEnd = () => { quitting = true; app.quit(); };
+  const beforeQuit = event => { if (!event?.defaultPrevented) quitting = true; };
   const close = event => {
     if (quitting || disposed || tray.isDestroyed()) return;
     event.preventDefault();
@@ -22,7 +24,7 @@ export function createTrayController({ app, window, Tray, Menu, icon }) {
     if (disposed) return;
     disposed = true;
     window.removeListener('close', close);
-    window.removeListener('session-end', quit);
+    window.removeListener('session-end', sessionEnd);
     app.removeListener('before-quit', beforeQuit);
     app.removeListener('activate', show);
     app.removeListener('will-quit', dispose);
@@ -38,7 +40,7 @@ export function createTrayController({ app, window, Tray, Menu, icon }) {
     tray.on('click', show);
     tray.on('double-click', show);
     window.on('close', close);
-    window.on('session-end', quit);
+    window.on('session-end', sessionEnd);
     app.on('before-quit', beforeQuit);
     app.on('activate', show);
     app.on('will-quit', dispose);

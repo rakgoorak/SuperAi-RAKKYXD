@@ -22,6 +22,7 @@ import { TerminalSession, SpawnSessionOptions, PtyProcess, RestoredSession } fro
 import { resumeArgs, claudeTranscriptExists, findCodexSession } from "./SessionRestore.js";
 import { getCliDefinition, cliLaunch } from "./CliCatalog.js";
 import { tr } from './i18n.js';
+import { systemProgram } from './SystemPrograms.js';
 
 // Prebuilt node-pty (no Visual Studio / node-gyp needed). If it can't load,
 // we fall back to plain stdio pipes so the app still works.
@@ -90,7 +91,7 @@ export class TerminalSessionManager {
     const isWindows = process.platform === "win32";
 
     const defaultShell = isWindows
-      ? "powershell.exe"
+      ? systemProgram("powershell")
       : process.env.SHELL || "bash";
     const command = options.command || defaultShell;
     const args =
@@ -370,6 +371,15 @@ export class TerminalSessionManager {
       .map((s) => ({ id: s.id, options: { ...s.restart!, name: s.name }, createdAt: s.createdAt, resume: this.resumeFor(s, taken, false) }));
   }
 
+  /** The project's folder moved: rooms that are not running use the new place. */
+  public moveSessions(wsId: string, from: string, to: string): void {
+    for (const s of this.sessions.values()) {
+      if (s.wsId !== wsId || s.cwd !== from || (s.status === "running" && !s.dormant)) continue;
+      s.cwd = to;
+      if (s.restart) s.restart = { ...s.restart, cwd: to };
+    }
+  }
+
   /** Reopen tabs saved by snapshot(), keeping their ids so the UI layout still matches. */
   public restore(saved: RestoredSession[]): TerminalSession[] {
     const started: TerminalSession[] = [];
@@ -504,7 +514,7 @@ export class TerminalSessionManager {
     const pid = session.ptyProcess?.pid || session.process?.pid;
     if (process.platform === "win32" && pid) {
       execFile(
-        "taskkill",
+        systemProgram("taskkill"),
         ["/PID", String(pid), "/T", "/F"],
         { windowsHide: true },
         (error) => {
